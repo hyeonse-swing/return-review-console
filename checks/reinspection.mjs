@@ -170,8 +170,11 @@ async function run(browserType) {
     assert.doesNotMatch(await first.locator('.held-review').innerText(), /RET-2418/);
     await first.getByRole('button', { name: '내 담당' }).click();
     const finalDecision = await act(first, '재검수 승인', '재검수 승인');
-    await finalDecision.getByRole('button', { name: '승인 확정' }).click();
+    const confirmReinspection = finalDecision.getByRole('button', { name: '승인 확정' });
+    await confirmReinspection.focus();
+    await first.keyboard.press('Enter');
     await first.getByTestId('record-status').getByText('승인 완료').waitFor();
+    await first.waitForFunction(() => document.activeElement?.getAttribute('data-testid') === 'record-status');
     assert.equal(await first.locator('.assignment').count(), 0);
     assert.doesNotMatch(await first.locator('.held-review').innerText(), /RET-2418/);
 
