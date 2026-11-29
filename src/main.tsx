@@ -5,6 +5,7 @@ import { Textarea } from '@hyeonse/design-system/fields';
 import { NativeDialog } from '@hyeonse/design-system/overlays';
 import { ArrowDownLeft, ArrowRight, Check, ChevronRight, CircleAlert, Clock3, ListChecks, PackageCheck, RotateCw, Search, UserRound, Warehouse } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import type { Ref, RefObject } from 'react';
 import { createRoot } from 'react-dom/client';
 import { approve, isWebDemo, loadDetail, loadQueue, resetWebDemo, submitReview } from './api';
 import type { AssignmentCommand, ReturnDetail, ReturnRecord, ReviewCommand } from './api';
@@ -32,7 +33,7 @@ const demoChannel = isWebDemo && typeof BroadcastChannel !== 'undefined'
 const reviewers = ['민서', '지훈'] as const;
 type Reviewer = typeof reviewers[number];
 type PendingApproval = { key: string; etag: string; memo: string; workspaceId: string };
-type UpdateReturn = (updated: ReturnDetail, requestWorkspaceId: string) => void;
+type UpdateReturn = (updated: ReturnDetail, requestWorkspaceId: string, statusToFocus?: HTMLSpanElement | null) => void;
 type StatusFilter = 'all' | ReturnRecord['status'];
 const filters: StatusFilter[] = ['all', 'pending', 'held', 'approved', 'rejected'];
 const formatters = {
@@ -145,9 +146,9 @@ function updateLocation(id: string | null) {
   history.replaceState(null, '', url);
 }
 
-function Status({ record, language, detailed = false }: { record: ReturnRecord; language: Language; detailed?: boolean }) {
+function Status({ record, language, detailed = false, focusRef }: { record: ReturnRecord; language: Language; detailed?: boolean; focusRef?: Ref<HTMLSpanElement> }) {
   return <Badge className={`return-status return-status--${record.status}`} tone={record.status === 'approved' ? 'success' : 'warning'}
-    size="sm" data-testid={detailed ? 'record-status' : undefined}>
+    ref={focusRef} tabIndex={focusRef ? -1 : undefined} size="sm" data-testid={detailed ? 'record-status' : undefined}>
     <span aria-hidden="true" />{copy[language][record.status]}
   </Badge>;
 }
@@ -302,12 +303,13 @@ function Approval({ current, reviewer, language, onUpdate }: {
   </>;
 }
 
-function ReviewDecision({ command, current, reviewer, language, onUpdate }: {
+function ReviewDecision({ command, current, reviewer, language, onUpdate, statusRef }: {
   command: Exclude<ReviewCommand, 'approve'>;
   current: ReturnDetail;
   reviewer: Reviewer;
   language: Language;
   onUpdate: UpdateReturn;
+  statusRef: RefObject<HTMLSpanElement | null>;
 }) {
   const { record } = current;
   const t = copy[language];
@@ -345,6 +347,7 @@ function ReviewDecision({ command, current, reviewer, language, onUpdate }: {
       setMessage('workspace');
       return;
     }
+    const status = statusRef.current;
     writePendingApproval(record.id, reviewer, operation.workspaceId, operation, command);
     setPendingOperation(operation);
     const result = await submitReview(command, { ...current, etag: operation.etag, workspaceId: operation.workspaceId }, reviewer, operation.memo, operation.key);
@@ -357,7 +360,8 @@ function ReviewDecision({ command, current, reviewer, language, onUpdate }: {
       setMessage('failed');
       return;
     }
-    onUpdate({ record: result.record, etag: result.etag, workspaceId: result.workspaceId }, operation.workspaceId);
+    onUpdate({ record: result.record, etag: result.etag, workspaceId: result.workspaceId }, operation.workspaceId,
+      result.kind === 'approved' ? status : undefined);
     if (result.kind === 'conflict') {
       setMessage(result.workspaceId === operation.workspaceId ? 'conflict' : 'workspace');
       return;
@@ -542,6 +546,8 @@ function App() {
   const [search, setSearch] = useState('');
   const [mobileDetail, setMobileDetail] = useState(() => new URLSearchParams(location.search).has('id'));
   const detailHeading = useRef<HTMLHeadingElement>(null);
+  const detailStatus = useRef<HTMLSpanElement>(null);
+  const pendingStatusFocus = useRef<HTMLSpanElement>(null);
   const queueHeading = useRef<HTMLHeadingElement>(null);
   const selectedButton = useRef<HTMLButtonElement>(null);
   const counts = {
@@ -692,6 +698,12 @@ function App() {
     if (record && mobileDetail && window.matchMedia('(max-width: 800px)').matches) detailHeading.current?.focus();
   }, [record?.id, mobileDetail]);
 
+  useEffect(() => {
+    const status = pendingStatusFocus.current;
+    pendingStatusFocus.current = null;
+    if (status === detailStatus.current) status?.focus();
+  }, [detail]);
+
   function select(id: string) {
     if (id === selected && detailProblem) refresh();
     setSelected(id);
@@ -715,7 +727,7 @@ function App() {
     refresh();
   }
 
-  function update(next: ReturnDetail, requestWorkspaceId: string) {
+  function update(next: ReturnDetail, requestWorkspaceId: string, statusToFocus?: HTMLSpanElement | null) {
     if (requestWorkspaceId !== workspaceId.current) return;
     if (next.workspaceId !== workspaceId.current) {
       refresh();
@@ -723,6 +735,7 @@ function App() {
     }
     const known = latestRecords.current.get(next.record.id);
     if (known && known.version > next.record.version) return;
+    if (statusToFocus && statusToFocus === detailStatus.current) pendingStatusFocus.current = statusToFocus;
     latestRecords.current.set(next.record.id, next.record);
     setDetail(previous => previous?.record.id === next.record.id ? next : previous);
     setQueue(previous => previous.map(item => item.id === next.record.id ? next.record : item));
@@ -857,7 +870,7 @@ function App() {
             {detailProblem ? <p className="queue-message" role="alert">{t.detailError}</p>
               : record && detail ? <>
                 <header className="detail-header">
-                  <div className="detail-kicker"><span>{record.id}</span><Status record={record} language={language} detailed /></div>
+                  <div className="detail-kicker"><span>{record.id}</span><Status key={`${detail.workspaceId}:${record.id}:${reviewer}`} record={record} language={language} detailed focusRef={detailStatus} /></div>
                   <h2 ref={detailHeading} tabIndex={-1}>{displayFixture(record.item, language)}</h2>
                   <p className="sku">SKU {record.sku}</p>
                 </header>
@@ -886,9 +899,9 @@ function App() {
                 <Assignment key={`${detail.workspaceId}:${record.id}:${reviewer}:assignment`} current={detail} reviewer={reviewer} language={language} onUpdate={update} />
                 <Approval key={`${detail.workspaceId}:${record.id}:${reviewer}:approval`} current={detail} reviewer={reviewer} language={language} onUpdate={update} />
                 <div className="decision-actions" aria-label={t.reviewDecisions}>
-                  <ReviewDecision key={`${detail.workspaceId}:${record.id}:${reviewer}:hold`} command="hold" current={detail} reviewer={reviewer} language={language} onUpdate={update} />
-                  <ReviewDecision key={`${detail.workspaceId}:${record.id}:${reviewer}:reapprove`} command="reapprove" current={detail} reviewer={reviewer} language={language} onUpdate={update} />
-                  <ReviewDecision key={`${detail.workspaceId}:${record.id}:${reviewer}:reject`} command="reject" current={detail} reviewer={reviewer} language={language} onUpdate={update} />
+                  <ReviewDecision key={`${detail.workspaceId}:${record.id}:${reviewer}:hold`} command="hold" current={detail} reviewer={reviewer} language={language} onUpdate={update} statusRef={detailStatus} />
+                  <ReviewDecision key={`${detail.workspaceId}:${record.id}:${reviewer}:reapprove`} command="reapprove" current={detail} reviewer={reviewer} language={language} onUpdate={update} statusRef={detailStatus} />
+                  <ReviewDecision key={`${detail.workspaceId}:${record.id}:${reviewer}:reject`} command="reject" current={detail} reviewer={reviewer} language={language} onUpdate={update} statusRef={detailStatus} />
                 </div>
                 {record.status === 'rejected' && <p className="decision-complete">{t.decisionComplete}</p>}
               </> : <p className="queue-message" role="status">{selected ? t.detailLoading : t.detailEmpty}</p>}
