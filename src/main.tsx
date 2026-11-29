@@ -296,7 +296,9 @@ function Approval({ current, reviewer, language, onUpdate }: {
         </form>
       </NativeDialog>
     </div>
-    {approved && !open && !uncertain && memo && <p className="draft-note"><strong>{t.savedDraft}</strong> {memo}</p>}
+    {(approved || (changed && conflicted)) && !open && !uncertain && memo && (
+      <p className="draft-note"><strong>{t.savedDraft}{changed ? ` · ${t.approveReturn}` : ''}</strong> {memo}</p>
+    )}
   </>;
 }
 
