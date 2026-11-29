@@ -99,14 +99,20 @@ try {
   await page.goto(`${origin}/?id=RET-2429`);
   await page.getByRole('heading', { name: '오버사이즈 스트라이프 셔츠' }).waitFor();
   await page.getByRole('button', { name: '승인하기' }).click();
+  await page.getByRole('textbox', { name: '검수 메모' }).fill('상태 변경 뒤에도 보관할 승인 초안');
   await change('RET-2429', 'hold', '지훈');
   await page.getByRole('button', { name: '승인 확정' }).click();
   await page.getByRole('alert').getByText('다른 담당자가 먼저 처리했어요.', { exact: false }).waitFor();
   await page.getByRole('button', { name: '닫고 내역 보기' }).click();
   await page.getByTestId('record-status').getByText('재검수 대기').waitFor();
+  const savedApprovalDraft = page.locator('.draft-note').filter({ hasText: '상태 변경 뒤에도 보관할 승인 초안' });
+  await savedApprovalDraft.waitFor();
+  assert.match(await savedApprovalDraft.innerText(), /보관된 검수 메모\s*·\s*승인하기\s*상태 변경 뒤에도 보관할 승인 초안/);
   assert.match(await page.locator('.approval-bar').innerText(), /이 반품의 상태가 변경됐어요/);
   assert.doesNotMatch(await page.locator('.approval-bar').innerText(), /승인 기록을 확인/);
   assert.equal(await page.getByRole('button', { name: '승인하기' }).count(), 0);
+  await page.getByRole('button', { name: '재검수 승인' }).waitFor();
+  await page.getByRole('button', { name: '반려하기' }).waitFor();
 
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   mobile.setDefaultTimeout(8_000);
