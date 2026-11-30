@@ -35,6 +35,12 @@ type Reviewer = typeof reviewers[number];
 type PendingApproval = { key: string; etag: string; memo: string; workspaceId: string };
 type UpdateReturn = (updated: ReturnDetail, requestWorkspaceId: string, statusToFocus?: HTMLSpanElement | null) => void;
 type StatusFilter = 'all' | ReturnRecord['status'];
+type HeldAssignmentFilter = 'all' | 'mine' | 'unassigned';
+type HeldSort = { columnId: 'receivedAt' | 'heldSince'; direction: 'asc' | 'desc' } | null;
+type HeldPreferences = { assignmentFilter: HeldAssignmentFilter; sort: HeldSort };
+const defaultHeldPreferences: HeldPreferences = {
+  assignmentFilter: 'all', sort: { columnId: 'receivedAt', direction: 'asc' },
+};
 const filters: StatusFilter[] = ['all', 'pending', 'held', 'approved', 'rejected'];
 const formatters = {
   ko: {
@@ -60,6 +66,31 @@ function lastHoldEvent(record: ReturnRecord) {
 
 function recordEtag(workspaceId: string, record: ReturnRecord) {
   return `"${workspaceId}:${record.version}"`;
+}
+
+function heldPreferencesKey(workspaceId: string, reviewer: Reviewer) {
+  return `return-review:held-prefs:${JSON.stringify([workspaceId, reviewer])}`;
+}
+
+function readHeldPreferences(workspaceId: string, reviewer: Reviewer): HeldPreferences {
+  try {
+    const saved = sessionStorage.getItem(heldPreferencesKey(workspaceId, reviewer));
+    if (!saved) return defaultHeldPreferences;
+    const value: unknown = JSON.parse(saved);
+    if (!value || typeof value !== 'object') return defaultHeldPreferences;
+    const { assignmentFilter, sort } = value as Partial<HeldPreferences>;
+    if (assignmentFilter !== 'all' && assignmentFilter !== 'mine' && assignmentFilter !== 'unassigned') return defaultHeldPreferences;
+    if (sort !== null && (!sort || (sort.columnId !== 'receivedAt' && sort.columnId !== 'heldSince')
+        || (sort.direction !== 'asc' && sort.direction !== 'desc'))) return defaultHeldPreferences;
+    return { assignmentFilter, sort: sort === null ? null : { columnId: sort.columnId, direction: sort.direction } };
+  } catch { return defaultHeldPreferences; }
+}
+
+function writeHeldPreferences(workspaceId: string | null, reviewer: Reviewer, preferences: HeldPreferences) {
+  if (!workspaceId) return;
+  try {
+    sessionStorage.setItem(heldPreferencesKey(workspaceId, reviewer), JSON.stringify(preferences));
+  } catch { /* The current tab keeps its filter and sort when storage is unavailable. */ }
 }
 
 function reviewDraft(id: string, reviewer: Reviewer, workspaceId: string, value?: string, command: ReviewCommand = 'approve'): string {
@@ -532,17 +563,16 @@ function App() {
     try { return sessionStorage.getItem('return-review:reviewer') === '지훈' ? '지훈' : '민서'; }
     catch { return '민서'; }
   });
+  const currentReviewer = useRef(reviewer);
   const latestRecords = useRef(new Map<string, ReturnRecord>());
   const workspaceId = useRef<string | null>(null);
   const requestSequence = useRef(0);
   const acceptedWorkspaceRequest = useRef(0);
   const [filter, setFilter] = useState<StatusFilter>('all');
-  const [heldSort, setHeldSort] = useState<{ columnId: string; direction: 'asc' | 'desc' } | null>({
-    columnId: 'receivedAt', direction: 'asc',
-  });
+  const [heldSort, setHeldSort] = useState<HeldSort>(defaultHeldPreferences.sort);
   const [selectedHeldRowId, setSelectedHeldRowId] = useState<string | null>(null);
   const [heldPage, setHeldPage] = useState(1);
-  const [assignmentFilter, setAssignmentFilter] = useState<'all' | 'mine' | 'unassigned'>('all');
+  const [assignmentFilter, setAssignmentFilter] = useState<HeldAssignmentFilter>(defaultHeldPreferences.assignmentFilter);
   const [search, setSearch] = useState('');
   const [mobileDetail, setMobileDetail] = useState(() => new URLSearchParams(location.search).has('id'));
   const detailHeading = useRef<HTMLHeadingElement>(null);
@@ -594,7 +624,20 @@ function App() {
   }, [heldPage, heldPageCount, selectedHeldRowId, selectedStillHeld]);
 
   function toggleAssignmentFilter(filter: 'mine' | 'unassigned') {
-    setAssignmentFilter(current => current === filter ? 'all' : filter);
+    if (!workspaceId.current) return;
+    const next = assignmentFilter === filter ? 'all' : filter;
+    setAssignmentFilter(next);
+    writeHeldPreferences(workspaceId.current, reviewer, { assignmentFilter: next, sort: heldSort });
+    setHeldPage(1);
+    setSelectedHeldRowId(null);
+  }
+
+  function restoreHeldPreferences(nextWorkspaceId: string | null, nextReviewer: Reviewer) {
+    const preferences = nextWorkspaceId
+      ? readHeldPreferences(nextWorkspaceId, nextReviewer)
+      : defaultHeldPreferences;
+    setAssignmentFilter(preferences.assignmentFilter);
+    setHeldSort(preferences.sort);
     setHeldPage(1);
     setSelectedHeldRowId(null);
   }
@@ -629,6 +672,7 @@ function App() {
       if (requestNumber < acceptedWorkspaceRequest.current) return false;
       const changed = workspaceId.current !== null;
       workspaceId.current = next;
+      restoreHeldPreferences(next, currentReviewer.current);
       latestRecords.current.clear();
       setQueue([]);
       setDetail(null);
@@ -714,6 +758,7 @@ function App() {
 
   function refresh() {
     latestRecords.current.clear();
+    setHeldPage(1);
     setQueueLoading(true);
     setQueueProblem(false);
     setDetailProblem(false);
@@ -764,7 +809,9 @@ function App() {
           <label className="reviewer"><UserRound size={17} aria-hidden="true" /><span>{t.reviewer}</span>
           <select aria-label={t.reviewer} value={reviewer} onChange={event => {
             const next = event.target.value as typeof reviewer;
+            currentReviewer.current = next;
             setReviewer(next);
+            restoreHeldPreferences(workspaceId.current, next);
             try { sessionStorage.setItem('return-review:reviewer', next); }
             catch { /* The current tab keeps the selected reviewer in memory. */ }
           }}>
@@ -788,18 +835,18 @@ function App() {
         </dl>
         <section className="held-review" data-mobile-detail={mobileDetail}>
           <div className="held-controls">
-            <button type="button" aria-pressed={assignmentFilter === 'unassigned'}
+            <button type="button" disabled={!workspaceId.current} aria-pressed={assignmentFilter === 'unassigned'}
               onClick={() => toggleAssignmentFilter('unassigned')}>{t.unassigned}</button>
-            <button type="button" aria-pressed={assignmentFilter === 'mine'}
+            <button type="button" disabled={!workspaceId.current} aria-pressed={assignmentFilter === 'mine'}
               onClick={() => toggleAssignmentFilter('mine')}>{t.mineOnly}</button>
           </div>
           <DataTable
             caption={t.heldQueue}
             columns={[
               { id: 'id', header: t.returnId, cell: item => item.id },
-              { id: 'receivedAt', header: t.receivedAt, sortable: true,
+              { id: 'receivedAt', header: t.receivedAt, sortable: !!workspaceId.current,
                 cell: item => formatDate(item.receivedAt, language) },
-              { id: 'heldSince', header: t.heldSince, sortable: true,
+              { id: 'heldSince', header: t.heldSince, sortable: !!workspaceId.current,
                 cell: item => Number.isFinite(item.heldSince)
                   ? <time dateTime={new Date(item.heldSince).toISOString()}>{formatDate(item.heldSince, language)}</time>
                   : t.timeNotRecorded },
@@ -815,8 +862,14 @@ function App() {
             rows={heldRows}
             getRowId={item => item.id}
             getRowLabel={item => displayFixture(item.item, language)}
-            sort={heldSort}
-            onSortChange={next => { setHeldSort(next); setHeldPage(1); }}
+            sort={workspaceId.current ? heldSort : null}
+            onSortChange={next => {
+              if (!workspaceId.current) return;
+              const sort = next as HeldSort;
+              setHeldSort(sort);
+              writeHeldPreferences(workspaceId.current, reviewer, { assignmentFilter, sort });
+              setHeldPage(1);
+            }}
             selectedRowId={selectedHeldRowId}
             onSelectedRowIdChange={setSelectedHeldRowId}
             page={visibleHeldPage}
