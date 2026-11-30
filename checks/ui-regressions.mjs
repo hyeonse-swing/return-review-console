@@ -42,6 +42,19 @@ try {
   });
   await page.goto(`${origin}/?id=RET-2418`);
   await page.getByRole('heading', { name: '워시드 코튼 재킷' }).waitFor();
+  async function verifyLastFilter() {
+    await page.getByRole('button', { name: '반려 완료', exact: true }).click();
+    await page.getByRole('status').getByText('조건에 맞는 반품이 없어요.').waitFor();
+    await page.getByRole('button', { name: '전체', exact: true }).click();
+    await page.getByTestId('row-RET-2418').waitFor();
+  }
+  await verifyLastFilter();
+  await page.setViewportSize({ width: 801, height: 900 });
+  await verifyLastFilter();
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.getByRole('button', { name: '반품 목록', exact: true }).click();
+  await verifyLastFilter();
+  await page.setViewportSize({ width: 1360, height: 900 });
   await page.getByRole('button', { name: '내가 맡기', exact: true }).click();
   await assignmentCaptured;
   await page.getByTestId('row-RET-2421').click();

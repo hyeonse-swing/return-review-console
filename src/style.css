@@ -86,7 +86,7 @@ html[lang='en'] .summary dd span { margin-left: 0; }
 .search svg { flex: none; }
 .search input { min-width: 0; flex: 1; border: 0; background: transparent; outline: none; height: 42px; color: var(--ink); font-size: 13px; }
 .search input::placeholder { color: var(--muted); opacity: 1; }
-.filters { display: flex; align-items: center; margin: 0 -4px; gap: 5px; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; margin: 0 -4px; gap: 5px; }
 .filters button { background: none; border: 0; border-bottom: 2px solid transparent; min-height: 44px; padding: 3px 8px 0; font-size: 12px; font-weight: 650; color: var(--muted); white-space: nowrap; }
 .filters button[aria-pressed='true'] { color: var(--green); border-bottom-color: var(--green); }
 .filters button:hover { color: var(--green); }
