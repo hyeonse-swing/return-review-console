@@ -37,7 +37,9 @@ Drafts and pending decisions saved by this version belong to one data folder. If
 
 Open a pending return, choose **Put on hold**, and enter a reason. The record moves to **Awaiting reinspection**. Another reviewer can read the hold reason in the list and history, then choose **Approve after reinspection** or **Reject return**. Rejection requires a reason. Both decisions close the record. The list filters and counts include pending, held, approved, and rejected records. A stale editor sees the latest record and keeps their draft.
 
-Use **Copy activity history** in a return's details to copy its ID, current status, and dated decisions with reviewer names and notes.
+Use **Copy visible return IDs** above the return list to copy only the IDs shown by its search and status filters, one per line in list order. The button is unavailable while the list loads, fails, or has no matches. If clipboard access fails, select the same IDs in the read-only field and copy them manually.
+
+Use **Copy activity history** in a return's details to copy its ID, current status, and dated decisions with reviewer names and notes. If clipboard access is blocked, select the same text in the read-only field below the button and copy it manually.
 
 The HTTP API uses `POST /api/returns/:id/hold`, `/reapprove`, and `/reject` with the same `If-Match` and optional `Idempotency-Key` as the existing direct approval endpoint. Request IDs bind to the decision, record, prior version, reviewer, and note. Previous SQLite records and approval receipts remain readable. The demo stores decisions in IndexedDB and keeps them across reloads in the same browser profile.
 

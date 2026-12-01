@@ -1,0 +1,59 @@
+name: Check published packages on Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      returns_version:
+        description: Published Return Review Console version
+        required: true
+        type: string
+      flow_version:
+        description: Published Flow QA version
+        required: true
+        type: string
+      error_version:
+        description: Published Error to Test version
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  public-paths:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: return
+            node: '22.13.0'
+          - mode: cli
+            node: '24.22.3'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Install exact public releases and exercise Unicode paths
+        shell: pwsh
+        env:
+          MODE: ${{ matrix.mode }}
+          RETURNS_VERSION: ${{ inputs.returns_version }}
+          FLOW_VERSION: ${{ inputs.flow_version }}
+          ERROR_VERSION: ${{ inputs.error_version }}
+        run: |
+          foreach ($version in @($env:RETURNS_VERSION, $env:FLOW_VERSION, $env:ERROR_VERSION)) {
+            if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'An exact stable version is required.' }
+          }
+          $consumer = Join-Path $env:RUNNER_TEMP '공개 패키지'
+          New-Item -ItemType Directory -Path $consumer | Out-Null
+          if ($env:MODE -eq 'return') {
+            $specs = @("@ihyeon/return-review-console@$env:RETURNS_VERSION")
+          } else {
+            $specs = @("@ihyeon/flow-qa@$env:FLOW_VERSION", "@ihyeon/error-to-test@$env:ERROR_VERSION")
+          }
+          npm.cmd install --prefix $consumer --registry=https://registry.npmjs.org/ --no-audit --no-fund @specs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node checks/published-paths.mjs $env:MODE $consumer

@@ -90,6 +90,9 @@ html[lang='en'] .summary dd span { margin-left: 0; }
 .filters button { background: none; border: 0; border-bottom: 2px solid transparent; min-height: 44px; padding: 3px 8px 0; font-size: 12px; font-weight: 650; color: var(--muted); white-space: nowrap; }
 .filters button[aria-pressed='true'] { color: var(--green); border-bottom-color: var(--green); }
 .filters button:hover { color: var(--green); }
+.queue-copy { padding: 9px 0 14px; }
+.queue-copy .copy-fallback { width: 100%; margin-top: 8px; }
+.queue-copy p[role='status']:empty { display: none; }
 .records { list-style: none; padding: 0; }
 .records li { border-top: 1px solid var(--line); }
 .record-row { display: flex; align-items: center; gap: 8px; justify-content: space-between; width: 100%; min-height: 68px; text-align: left; border: 0; border-left: 3px solid transparent; background: none; color: var(--ink); padding: 8px 13px 8px 15px; }
@@ -130,6 +133,7 @@ html[lang='en'] .summary dd span { margin-left: 0; }
 .history li strong { display: block; padding-top: 1px; }
 .history li p { color: var(--muted); font-size: 12px; margin-top: 4px; line-height: 1.45; }
 .history .event-memo { color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.copy-fallback { display: block; width: 100%; margin-top: 8px; padding: 10px; resize: vertical; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 3px; font: 12px/1.5 var(--mono); }
 .approval-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px clamp(18px, 2.6vw, 32px); border-top: 1px solid var(--line); background: var(--surface); }
 .approval-label { font-weight: 700; font-size: 14px; margin-bottom: 4px; }
 .approve-button.hds-button { gap: 8px; flex: none; border-radius: 3px; }
