@@ -184,33 +184,55 @@ function Status({ record, language, detailed = false, focusRef }: { record: Retu
   </Badge>;
 }
 
-function HistoryCopy({ record, language }: { record: ReturnRecord; language: Language }) {
-  const t = copy[language];
+function CopyText({ text, label, copiedMessage, failedMessage, manualLabel, disabled = false }: {
+  text: string;
+  label: string;
+  copiedMessage: string;
+  failedMessage: string;
+  manualLabel: string;
+  disabled?: boolean;
+}) {
   const [result, setResult] = useState<'copied' | 'failed' | null>(null);
+  const manualCopy = useRef<HTMLTextAreaElement>(null);
 
-  async function copyHistory() {
-    const lines = [
-      `${t.returnId}: ${record.id}`,
-      `${t.reviewStatus}: ${t[record.status]}`,
-      `${t.history}:`,
-      ...record.events.map(event => {
-        const heading = `${event.at} · ${displayFixture(event.label, language)} · ${displayName(event.actor, language)}`;
-        const memo = event.memo ? `\n${displayMemo(event.id, event.memo, language)}` : '';
-        return `${heading}${memo}`;
-      }),
-    ];
+  async function copyValue() {
     try {
-      await navigator.clipboard.writeText(lines.join('\n'));
+      await navigator.clipboard.writeText(text);
       setResult('copied');
     } catch {
       setResult('failed');
     }
   }
 
+  useEffect(() => {
+    if (result === 'failed') {
+      manualCopy.current?.focus();
+      manualCopy.current?.select();
+    }
+  }, [result]);
+
   return <>
-    <Button variant="secondary" size="sm" onClick={copyHistory}>{t.copyHistory}</Button>
-    <p role="status">{result === 'copied' ? t.historyCopied : result === 'failed' ? t.historyCopyFailed : ''}</p>
+    <Button variant="secondary" size="sm" onClick={copyValue} disabled={disabled}>{label}</Button>
+    <p role="status">{result === 'copied' ? copiedMessage : result === 'failed' ? failedMessage : ''}</p>
+    {result === 'failed' && <textarea ref={manualCopy} className="copy-fallback" aria-label={manualLabel}
+      readOnly rows={5} value={text} onFocus={event => event.currentTarget.select()} />}
   </>;
+}
+
+function HistoryCopy({ record, language }: { record: ReturnRecord; language: Language }) {
+  const t = copy[language];
+  const lines = [
+    `${t.returnId}: ${record.id}`,
+    `${t.reviewStatus}: ${t[record.status]}`,
+    `${t.history}:`,
+    ...record.events.map(event => {
+      const heading = `${event.at} · ${displayFixture(event.label, language)} · ${displayName(event.actor, language)}`;
+      const memo = event.memo ? `\n${displayMemo(event.id, event.memo, language)}` : '';
+      return `${heading}${memo}`;
+    }),
+  ];
+  return <CopyText text={lines.join('\n')} label={t.copyHistory} copiedMessage={t.historyCopied}
+    failedMessage={t.historyCopyFailed} manualLabel={t.historyManualCopy} />;
 }
 
 function Approval({ current, reviewer, language, onUpdate }: {
@@ -894,6 +916,13 @@ function App() {
                 {filters.map(key => <button type="button" key={key}
                   aria-pressed={filter === key} onClick={() => setFilter(key)}>{t[key]}</button>)}
               </div>
+              <div className="queue-copy">
+                <CopyText key={JSON.stringify([workspaceId.current, filter, search, language, queueLoading, queueProblem, visible.map(record => record.id)])}
+                  text={visible.map(record => record.id).join('\n')} label={t.copyVisibleIds}
+                  copiedMessage={t.visibleIdsCopied} failedMessage={t.visibleIdsCopyFailed}
+                  manualLabel={t.visibleIdsManualCopy}
+                  disabled={queueLoading || queueProblem || visible.length === 0} />
+              </div>
             </div>
             {queueProblem ? <p className="queue-message" role="alert">{t.queueError}</p>
               : queueLoading && queue.length === 0 ? <p className="queue-message" role="status">{t.queueLoading}</p>
@@ -939,7 +968,7 @@ function App() {
                   </section>
                   <section className="history" aria-labelledby="history-heading">
                     <h3 id="history-heading">{t.history}</h3>
-                    <HistoryCopy key={`${record.id}:${record.version}:${language}`} record={record} language={language} />
+                    <HistoryCopy key={`${detail.workspaceId}:${record.id}:${record.version}:${language}`} record={record} language={language} />
                     <ol>{[...record.events].reverse().map(event => <li key={event.id}>
                       <span className="timeline-icon" aria-hidden="true">{event.label.includes('승인') ? <Check size={14} /> : <ArrowDownLeft size={14} />}</span>
                       <div><strong>{displayFixture(event.label, language)}</strong><p>{displayName(event.actor, language)} <span aria-hidden="true">·</span> {formatDate(event.at, language)}</p>

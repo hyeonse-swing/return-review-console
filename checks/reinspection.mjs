@@ -81,19 +81,50 @@ async function run(browserType) {
     }));
     await local.getByRole('button', { name: '처리 내역 복사' }).click();
     await local.getByRole('status').getByText('처리 내역을 복사하지 못했어요.').waitFor();
+    const fallback = local.getByRole('textbox', { name: '처리 내역 직접 복사' });
+    assert.equal(await fallback.inputValue(), copied);
+    assert.equal(await fallback.getAttribute('readonly'), '');
+    assert.equal(await fallback.evaluate(node => node.selectionStart), 0);
+    assert.equal(await fallback.evaluate(node => node.selectionEnd), copied.length);
+    await local.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: () => new Promise((_resolve, reject) => { window.__rejectCopy = reject; }) },
+    }));
+    await local.getByRole('button', { name: '처리 내역 복사' }).click();
+    await choose(local, 'RET-2411');
+    await local.getByRole('heading', { name: '와이드 데님 팬츠' }).waitFor();
+    await local.evaluate(() => window.__rejectCopy(new Error('Late clipboard rejection')));
+    await local.waitForTimeout(50);
+    assert.equal(await local.locator('.history [role="status"]').innerText(), '');
+    assert.equal(await local.getByRole('textbox', { name: '처리 내역 직접 복사' }).count(), 0);
     await local.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText: text => { window.__copiedHistory = text; return Promise.resolve(); } },
     }));
-    await choose(local, 'RET-2411');
-    await local.getByRole('heading', { name: '와이드 데님 팬츠' }).waitFor();
-    assert.equal(await local.locator('.history [role="status"]').innerText(), '');
     await local.getByRole('combobox', { name: '언어' }).selectOption('en');
     await local.getByRole('button', { name: 'Copy activity history' }).click();
     const copiedEnglish = await local.evaluate(() => window.__copiedHistory);
     assert.match(copiedEnglish, /^Return ID: RET-2411\nReview status: Approved\nActivity history:/);
     assert.match(copiedEnglish, /Review approved · Reviewer A/);
     await local.getByRole('status').getByText('Activity history copied.').waitFor();
+    await local.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: () => new Promise((_resolve, reject) => { window.__rejectCopy = reject; }) },
+    }));
+    await local.getByRole('button', { name: 'Copy activity history' }).click();
+    await local.getByRole('combobox', { name: 'Language' }).selectOption('ko');
+    await local.evaluate(() => window.__rejectCopy(new Error('Late clipboard rejection after language change')));
+    await local.waitForTimeout(50);
+    assert.equal(await local.locator('.history [role="status"]').innerText(), '');
+    assert.equal(await local.getByRole('textbox', { name: '처리 내역 직접 복사' }).count(), 0);
+    await local.getByRole('combobox', { name: '언어' }).selectOption('en');
+    await local.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: () => Promise.reject(new Error('Clipboard unavailable')) },
+    }));
+    await local.getByRole('button', { name: 'Copy activity history' }).click();
+    await local.getByRole('status').getByText('Could not copy activity history.').waitFor();
+    assert.equal(await local.getByRole('textbox', { name: 'Select activity history to copy' }).inputValue(), copiedEnglish);
     demo = await openDemoPreview();
     const context = await browser.newContext();
     const first = await context.newPage();
