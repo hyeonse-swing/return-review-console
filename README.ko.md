@@ -1,8 +1,8 @@
 # 리턴 데스크
 
-[English](https://github.com/hyeonse-swing/return-review-console/blob/main/README.md) · [웹 데모](https://return-desk.hyeonse.dev/?lang=ko) · [npm 패키지](https://www.npmjs.com/package/@ihyeon/return-review-console) · [GitHub](https://github.com/hyeonse-swing/return-review-console)
+[English](https://github.com/hyeonse-swing/return-review-console/blob/main/README.md) · [웹 데모](https://return-desk.hyeonse.dev/?lang=ko) · [QA Suite 허브](https://qa.hyeonse.dev/?lang=ko) · [npm 패키지](https://www.npmjs.com/package/@ihyeon/return-review-console) · [GitHub](https://github.com/hyeonse-swing/return-review-console)
 
-합성 반품을 검수하는 로컬 브라우저 앱입니다. 대기 건을 바로 승인하거나 이유를 남겨 보류하고, 다음 담당자가 재검수 후 승인·반려할 수 있습니다. 예시 반품 6건과 재실행해도 남는 처리 내역을 제공합니다.
+합성 반품을 검수하는 로컬 브라우저 앱입니다. 대기 건을 바로 승인하거나 이유를 남겨 보류하고, 다음 담당자가 재검수 후 승인·반려할 수 있습니다. 예시 반품 6건과 재실행해도 남는 처리 내역을 제공합니다. 단독 앱으로 실행할 수 있으며, 선택적 `qa:pr` 회귀 흐름에서 다른 `@ihyeon` 패키지들과 연계하는 기준은 [@ihyeon QA Suite 호환 허브](https://qa.hyeonse.dev/?lang=ko)에서 확인할 수 있습니다.
 
 ### 설치 없이 체험
 

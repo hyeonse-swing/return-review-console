@@ -1,8 +1,8 @@
 # Return Review Console
 
-[한국어](https://github.com/hyeonse-swing/return-review-console/blob/main/README.ko.md) · [Web demo](https://return-desk.hyeonse.dev) · [npm package](https://www.npmjs.com/package/@ihyeon/return-review-console) · [GitHub](https://github.com/hyeonse-swing/return-review-console)
+[한국어](https://github.com/hyeonse-swing/return-review-console/blob/main/README.ko.md) · [Web demo](https://return-desk.hyeonse.dev) · [QA Suite Hub](https://qa.hyeonse.dev/) · [npm package](https://www.npmjs.com/package/@ihyeon/return-review-console) · [GitHub](https://github.com/hyeonse-swing/return-review-console)
 
-Review synthetic returns in a local browser app. Approve a pending return directly, or put it on hold with a reason. Another reviewer can inspect that reason and approve or reject it. The console includes six sample returns, a two-reviewer conflict scenario, and a review history that survives a restart.
+Review synthetic returns in a local browser app. Approve a pending return directly, or put it on hold with a reason. Another reviewer can inspect that reason and approve or reject it. The console includes six sample returns, a two-reviewer conflict scenario, and a review history that survives a restart. It runs standalone; see the [@ihyeon QA Suite compatibility hub](https://qa.hyeonse.dev/) for how its optional `qa:pr` flow pairs the `@ihyeon` packages.
 
 ### Try the web demo
 
