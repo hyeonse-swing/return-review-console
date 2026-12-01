@@ -8,11 +8,11 @@ This local regression scenario checks the approval of the synthetic return `RET-
 
 `npm run qa:pr` starts a local server and reproduces the 503 in Chromium. [Browser Error Log](https://github.com/hyeonse-swing/browser-error-log) captures the failing request. [Error to Test](https://github.com/hyeonse-swing/error-to-test) uses that event ID to prepare a reviewed regression case. [Flow QA](https://github.com/hyeonse-swing/flow-qa) runs the same case twice, with the fault present and after recovery. The failure gate must return exit code 2, and the recovery gate must return 0.
 
-Open a successful [GitHub Actions run](https://github.com/hyeonse-swing/return-review-console/actions/workflows/ci.yml) to follow the captured error ID, reviewed case ID, and both Flow QA runs in the summary. Locally, `qa/.runs/pr-*/summary.json` records the same IDs and suite hash. `event-trace.json` shows how the original error links to the case that passed after recovery. The [Hyeonse Design System](https://design-system.hyeonse.dev) supplies the console's shared UI components.
+Open a successful [GitHub Actions run](https://github.com/hyeonse-swing/return-review-console/actions/workflows/ci.yml) to follow the captured error ID, reviewed case ID, and both Flow QA runs in the summary. Locally, `qa/.runs/pr-*/summary.json` records the same IDs and suite hash. `event-trace.json` shows how the original error links to the case that passed after recovery. The [Hyeonse Design System](https://design-system.hyeonse.dev) supplies the console's shared UI components. Each `@ihyeon` package also works independently; see the [@ihyeon QA Suite compatibility hub](https://qa.hyeonse.dev/) for standalone and paired setups.
 
 ## 한국어
 
-[Browser Error Log](https://github.com/hyeonse-swing/browser-error-log)로 오류를 수집하고, [Error to Test](https://github.com/hyeonse-swing/error-to-test)에서 회귀 케이스를 검토한 뒤, [Flow QA](https://github.com/hyeonse-swing/flow-qa)에서 실패와 복구를 확인한다. 콘솔 화면은 [Hyeonse Design System](https://design-system.hyeonse.dev)의 구성 요소를 사용한다.
+[Browser Error Log](https://github.com/hyeonse-swing/browser-error-log)로 오류를 수집하고, [Error to Test](https://github.com/hyeonse-swing/error-to-test)에서 회귀 케이스를 검토한 뒤, [Flow QA](https://github.com/hyeonse-swing/flow-qa)에서 실패와 복구를 확인한다. 콘솔 화면은 [Hyeonse Design System](https://design-system.hyeonse.dev)의 구성 요소를 사용한다. 각 `@ihyeon` 패키지는 단독으로도 사용할 수 있으며, 단독 및 연계 구성은 [@ihyeon QA Suite 호환 허브](https://qa.hyeonse.dev/?lang=ko)에서 확인할 수 있다.
 
 이 예제는 합성 반품 `RET-2421`을 승인하는 화면을 검증한다. 승인 API가 성공하면 화면에 `승인 완료`가 표시돼야 한다. API가 503을 반환하면 승인되지 않은 상태를 유지하고 `승인 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.`를 표시해야 한다. 이 기대 결과는 이 프로젝트의 검수 승인 요구사항이다.
 
