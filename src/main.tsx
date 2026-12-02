@@ -194,13 +194,16 @@ function CopyText({ text, label, copiedMessage, failedMessage, manualLabel, disa
 }) {
   const [result, setResult] = useState<'copied' | 'failed' | null>(null);
   const manualCopy = useRef<HTMLTextAreaElement>(null);
+  const latestCopy = useRef(0);
 
   async function copyValue() {
+    const request = ++latestCopy.current;
+    setResult(null);
     try {
       await navigator.clipboard.writeText(text);
-      setResult('copied');
+      if (request === latestCopy.current) setResult('copied');
     } catch {
-      setResult('failed');
+      if (request === latestCopy.current) setResult('failed');
     }
   }
 

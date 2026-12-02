@@ -107,6 +107,34 @@ async function run(browserType) {
     assert.match(copiedEnglish, /^Return ID: RET-2411\nReview status: Approved\nActivity history:/);
     assert.match(copiedEnglish, /Review approved · Reviewer A/);
     await local.getByRole('status').getByText('Activity history copied.').waitFor();
+    await local.evaluate(() => {
+      window.__pendingCopies = [];
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: () => new Promise((resolve, reject) => window.__pendingCopies.push({ resolve, reject })) },
+      });
+    });
+    const historyButton = local.getByRole('button', { name: 'Copy activity history' });
+    await historyButton.click();
+    await historyButton.click();
+    await local.waitForFunction(() => window.__pendingCopies.length === 2);
+    await local.evaluate(() => window.__pendingCopies[1].resolve());
+    await local.getByRole('status').getByText('Activity history copied.').waitFor();
+    await local.evaluate(() => window.__pendingCopies[0].reject(new Error('Older copy rejected')));
+    await local.waitForTimeout(50);
+    assert.equal(await local.locator('.history [role="status"]').innerText(), 'Activity history copied.');
+    assert.equal(await local.getByRole('textbox', { name: 'Select activity history to copy' }).count(), 0);
+
+    await historyButton.click();
+    await historyButton.click();
+    await local.waitForFunction(() => window.__pendingCopies.length === 4);
+    await local.evaluate(() => window.__pendingCopies[3].reject(new Error('Latest copy rejected')));
+    await local.getByRole('status').getByText('Could not copy activity history.').waitFor();
+    await local.evaluate(() => window.__pendingCopies[2].resolve());
+    await local.waitForTimeout(50);
+    assert.equal(await local.locator('.history [role="status"]').innerText(),
+      'Could not copy activity history. Select the text below to copy it manually.');
+    assert.equal(await local.getByRole('textbox', { name: 'Select activity history to copy' }).inputValue(), copiedEnglish);
     await local.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText: () => new Promise((_resolve, reject) => { window.__rejectCopy = reject; }) },

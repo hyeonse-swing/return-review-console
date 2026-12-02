@@ -54,6 +54,35 @@ try {
   await button.click();
   assert.equal(await copiedIds(), allIds.join('\n'));
   assert.match(await copy.getByRole('status').innerText(), /복사했어요/);
+  await page.evaluate(() => {
+    window.__pendingCopies = [];
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: () => new Promise((resolve, reject) => window.__pendingCopies.push({ resolve, reject })) },
+    });
+  });
+  await button.click();
+  await button.click();
+  await page.waitForFunction(() => window.__pendingCopies.length === 2);
+  await page.evaluate(() => window.__pendingCopies[1].resolve());
+  await copy.getByRole('status').getByText('표시된 반품 번호를 복사했어요.').waitFor();
+  await page.evaluate(() => window.__pendingCopies[0].reject(new Error('Older copy rejected')));
+  await page.waitForTimeout(50);
+  assert.equal(await copy.getByRole('status').innerText(), '표시된 반품 번호를 복사했어요.');
+  assert.equal(await copy.getByRole('textbox', { name: '반품 번호 직접 복사' }).count(), 0);
+  await button.click();
+  await button.click();
+  await page.waitForFunction(() => window.__pendingCopies.length === 4);
+  await page.evaluate(() => window.__pendingCopies[3].reject(new Error('Latest copy rejected')));
+  await copy.getByRole('textbox', { name: '반품 번호 직접 복사' }).waitFor();
+  await page.evaluate(() => window.__pendingCopies[2].resolve());
+  await page.waitForTimeout(50);
+  assert.match(await copy.getByRole('status').innerText(), /복사하지 못했어요/);
+  assert.equal(await copy.getByRole('textbox', { name: '반품 번호 직접 복사' }).inputValue(), allIds.join('\n'));
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: text => { window.__copiedIds.push(text); return Promise.resolve(); } },
+  }));
 
   const search = page.getByRole('searchbox', { name: '반품 검색' });
   await search.fill('코튼');
