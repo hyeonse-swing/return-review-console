@@ -33,6 +33,17 @@ The server compares `If-Match` with the ETag from `GET /api/returns/:id` and ret
 
 Drafts and pending decisions saved by this version belong to one data folder. If you have a memo from an older version of the console, it appears separately as a read-only memo. Check the data folder before copying it into a new decision.
 
+### Back up and restore data
+
+Create a consistent SQLite backup while the local console is running, then restore it into a new data directory.
+
+```sh
+npx --yes @ihyeon/return-review-console@latest backup --data-dir ./return-review-data --out ./return-review-backup.sqlite --lang en
+npx --yes @ihyeon/return-review-console@latest restore --from ./return-review-backup.sqlite --data-dir ./restored-review-data --lang en
+```
+
+The backup includes saved decisions and the receipts used to answer a retried request. It leaves the source database in place. Use a new backup filename and a new directory for each restore. Start the console with `--data-dir ./restored-review-data` to open the restored history.
+
 ### Hold and reinspect
 
 Open a pending return, choose **Put on hold**, and enter a reason. The record moves to **Awaiting reinspection**. Another reviewer can read the hold reason in the list and history, then choose **Approve after reinspection** or **Reject return**. Rejection requires a reason. Both decisions close the record. The list filters and counts include pending, held, approved, and rejected records. A stale editor sees the latest record and keeps their draft.

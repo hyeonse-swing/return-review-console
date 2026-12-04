@@ -33,6 +33,17 @@ npx --yes @ihyeon/return-review-console@latest --lang ko --help
 
 이 버전에서 저장한 초안과 대기 결정은 해당 데이터 폴더에 묶입니다. 이전 버전의 메모는 별도로 읽기 전용으로 보여줍니다. 데이터 폴더를 확인한 뒤 필요한 내용만 새 결정에 복사해 주세요.
 
+### 데이터 백업과 복원
+
+로컬 콘솔이 실행 중일 때도 일관된 SQLite 백업을 만들 수 있습니다. 백업을 복원할 때는 새 데이터 폴더를 지정하세요.
+
+```sh
+npx --yes @ihyeon/return-review-console@latest backup --data-dir ./return-review-data --out ./return-review-backup.sqlite
+npx --yes @ihyeon/return-review-console@latest restore --from ./return-review-backup.sqlite --data-dir ./restored-review-data
+```
+
+백업에는 저장한 결정과 같은 요청의 결과를 재확인하는 데 쓰이는 영수증이 포함됩니다. 원본은 그대로 남습니다. 복원한 기록을 열려면 콘솔을 `--data-dir ./restored-review-data`로 실행하세요.
+
 ### 보류와 재검수
 
 검수 대기 건에서 **보류하기**를 눌러 필수 사유를 입력하면 **재검수 대기**가 됩니다. 다른 담당자는 목록과 처리 내역에서 사유를 읽고 **재검수 승인** 또는 **반려하기**를 선택합니다. 반려에는 사유가 필요합니다. 최종 결정을 내리면 해당 반품은 종결됩니다. 목록 필터와 건수는 검수 대기·재검수 대기·승인·반려를 각각 보여줍니다. 오래된 화면에서 결정을 내리면 최신 상태를 받고 작성 중인 초안은 보존합니다.
