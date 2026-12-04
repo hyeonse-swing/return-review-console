@@ -4,6 +4,7 @@ import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { openReturnStorage } from './storage.mjs';
@@ -56,4 +57,34 @@ test('missing or invalid source does not produce a backup or a restored director
   await assert.rejects(run('backup', '--out', backup, '--data-dir', join(root, 'missing')), /not a valid/);
   await assert.rejects(access(restored), { code: 'ENOENT' });
   await assert.rejects(access(backup), { code: 'ENOENT' });
+});
+
+test('restore rejects unreadable records and invalid receipts in structurally intact snapshots', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'return-invalid-payload-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (const [kind, mutation] of [
+    ['record', "UPDATE return_records SET payload = '{' WHERE id = 'RET-2418'"],
+    ['receipt', "UPDATE approval_receipts SET response_json = '{}'"],
+  ]) {
+    const source = join(root, kind);
+    const restored = join(root, kind + '-restored');
+    await mkdir(source);
+    const file = join(source, databaseFile);
+    const storage = openReturnStorage({ databasePath: file, fixtures });
+    const id = 'RET-2418';
+    try {
+      assert.equal(storage.approve({
+        id, memo: '', reviewer: '민서', key: 'fixture-receipt', ifMatch: `"${storage.workspaceId}:1"`,
+      }).kind, 'approved');
+    } finally { storage.close(); }
+    const db = new DatabaseSync(file);
+    try {
+      db.exec(mutation);
+      assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+    } finally { db.close(); }
+    const before = await readFile(file);
+    await assert.rejects(run('restore', '--from', file, '--data-dir', restored), /not a valid/);
+    await assert.rejects(access(restored), { code: 'ENOENT' });
+    assert.deepEqual(await readFile(file), before);
+  }
 });

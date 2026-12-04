@@ -56,4 +56,8 @@ jobs:
           }
           npm.cmd install --prefix $consumer --registry=https://registry.npmjs.org/ --no-audit --no-fund @specs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($env:MODE -eq 'cli') {
+            & (Join-Path $consumer 'node_modules/.bin/flow-qa.cmd') browser install
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
           node checks/published-paths.mjs $env:MODE $consumer
