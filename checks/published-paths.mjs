@@ -16,8 +16,8 @@ async function entry(name) {
   return join(root, bin[name]);
 }
 
-async function withConsole(cli, verify) {
-  const child = spawn(process.execPath, [cli, '--data-dir', join(directory, '로컬 데이터'), '--port', '0', '--lang', 'en'], { stdio: ['ignore', 'pipe', 'inherit'] });
+async function withConsole(cli, verify, dataDir = join(directory, '로컬 데이터')) {
+  const child = spawn(process.execPath, [cli, '--data-dir', dataDir, '--port', '0', '--lang', 'en'], { stdio: ['ignore', 'pipe', 'inherit'] });
   const exited = once(child, 'exit');
   const output = createInterface({ input: child.stdout });
   const timeout = setTimeout(() => child.kill(), 20000);
@@ -39,20 +39,33 @@ try {
   if (mode === 'return') {
     const cli = await entry('return-review-console');
     const record = '/api/returns/RET-2418';
+    const source = join(directory, '로컬 데이터');
+    const restored = join(directory, '복원 데이터');
+    const backup = join(directory, '검수 백업.sqlite');
+    const cliRun = (...args) => execFileSync(process.execPath, [cli, ...args, '--lang', 'en'], {
+      cwd: directory, encoding: 'utf8', timeout: 15000,
+    });
+    const supportsBackup = cliRun('--help').includes('backup --out');
+    let hold;
     await withConsole(cli, async origin => {
       const first = await fetch(origin + record);
       assert.equal((await first.json()).record.status, 'pending');
-      const update = await fetch(origin + record + '/hold', {
+      hold = {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'If-Match': first.headers.get('etag'), 'Idempotency-Key': crypto.randomUUID() },
         body: JSON.stringify({ reviewer: '민서', memo: '합성 검수 사유' }),
-      });
+      };
+      const update = await fetch(origin + record + '/hold', hold);
       assert.equal(update.status, 200);
+      if (supportsBackup) cliRun('backup', '--data-dir', source, '--out', backup);
     });
+    if (supportsBackup) cliRun('restore', '--from', backup, '--data-dir', restored);
     await withConsole(cli, async origin => {
       const current = (await (await fetch(origin + record)).json()).record;
       assert.equal(current.status, 'held');
       assert.equal(current.events.at(-1).memo, '합성 검수 사유');
-    });
+      assert.equal((await fetch(origin + record + '/hold', hold)).status, 200);
+    }, supportsBackup ? restored : source);
+    console.log(supportsBackup ? 'Live snapshot and restored receipt verified.' : 'Restart and saved receipt verified.');
   } else if (mode === 'cli') {
     const flow = await entry('flow-qa');
     const error = await entry('error-to-test');

@@ -21,6 +21,11 @@ const messages = {
     sqliteFailed: (dataDir, reason) => `데이터 파일을 열 수 없습니다: ${join(dataDir, databaseFile)} (${reason})`,
     storageFailed: (dataDir) => `반품 검수 저장소를 열 수 없습니다: ${join(dataDir, databaseFile)}`,
     running: (url, dataDir) => `반품 검수 콘솔 실행 중: ${url}\n데이터 폴더: ${dataDir}\n종료하려면 Ctrl+C를 누르세요.\n`,
+    backup: path => `백업 파일: ${path}`,
+    restore: path => `복원한 데이터 폴더: ${path}`,
+    invalidSource: '원본을 읽을 수 없거나 유효한 반품 검수 SQLite 파일이 아닙니다.',
+    targetExists: '이미 파일 또는 폴더가 있습니다. 새 경로를 지정하세요.',
+    copyFailed: '백업 또는 복원 파일을 만들 수 없습니다. 경로와 쓰기 권한을 확인하세요.',
     error: '오류',
   },
   en: {
@@ -35,6 +40,11 @@ const messages = {
     sqliteFailed: (dataDir, reason) => `Cannot open the data file: ${join(dataDir, databaseFile)} (${reason})`,
     storageFailed: (dataDir) => `Cannot open the return review storage: ${join(dataDir, databaseFile)}`,
     running: (url, dataDir) => `Return Review Console running: ${url}\nData directory: ${dataDir}\nPress Ctrl+C to stop.\n`,
+    backup: path => `Backup file: ${path}`,
+    restore: path => `Restored data directory: ${path}`,
+    invalidSource: 'The source is unreadable or is not a valid Return Review Console SQLite database.',
+    targetExists: 'The destination already exists. Choose a new path.',
+    copyFailed: 'Cannot create the snapshot. Check the destination path and write permissions.',
     error: 'Error',
   },
 };
@@ -80,15 +90,24 @@ function parseArgs(args) {
   if (args.includes('--help') || args.includes('-h')) return { command: 'help', lang };
   if (args.includes('--version') || args.includes('-v')) return { command: 'version', lang };
 
+  const command = args[0] === 'backup' || args[0] === 'restore' ? args.shift() : 'serve';
   let port = defaultPort;
   let dataDir = defaultDataDirectory();
+  let explicitDataDir = false;
+  let snapshot;
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === '--data-dir' || arg.startsWith('--data-dir=')) {
       const option = readOption(args, index, '--data-dir', lang);
       dataDir = option.value;
+      explicitDataDir = true;
       index = option.nextIndex;
-    } else if (arg === '--port' || arg.startsWith('--port=')) {
+    } else if (command === 'backup' && (arg === '--out' || arg.startsWith('--out=')) ||
+        command === 'restore' && (arg === '--from' || arg.startsWith('--from='))) {
+      const option = readOption(args, index, command === 'backup' ? '--out' : '--from', lang);
+      snapshot = resolve(option.value);
+      index = option.nextIndex;
+    } else if (command === 'serve' && (arg === '--port' || arg.startsWith('--port='))) {
       const option = readOption(args, index, '--port', lang);
       if (!/^(0|[1-9]\d*)$/.test(option.value) || Number(option.value) > 65535) {
         throw new CliInputError(messages[lang].invalidPort);
@@ -101,15 +120,17 @@ function parseArgs(args) {
       throw new CliInputError(messages[lang].unknownArgument(arg));
     }
   }
-  return { command: 'serve', port, dataDir: resolve(dataDir), lang, requestedLanguage };
+  if (command !== 'serve' && !snapshot) throw new CliInputError(messages[lang].missingValue(command === 'backup' ? '--out' : '--from'));
+  if (command === 'restore' && !explicitDataDir) throw new CliInputError(messages[lang].missingValue('--data-dir'));
+  return { command, port, dataDir: resolve(dataDir), lang, requestedLanguage, snapshot };
 }
 
 function printHelp(lang) {
   if (lang === 'en') {
-    process.stdout.write(`Return Review Console\n\nUsage:\n  return-review-console [--data-dir <path>] [--port <number>] [--lang ko|en]\n\nOptions:\n  --data-dir <path>  Data directory (default: user data directory)\n  --port <number>    Local server port 0–65535 (default: ${defaultPort}; 0 selects an available port)\n  --lang ko|en       Interface and CLI language (default: ko)\n  --version          Print version\n  --help             Print help\n\nOpen the printed 127.0.0.1 address in your browser. The console uses synthetic return data.\n`);
+    process.stdout.write(`Return Review Console\n\nUsage:\n  return-review-console [--data-dir <path>] [--port <number>] [--lang ko|en]\n  return-review-console backup --out <new-file> [--data-dir <path>]\n  return-review-console restore --from <backup-file> --data-dir <new-directory>\n\nOptions:\n  --data-dir <path>  Data directory (default: user data directory)\n  --port <number>    Local server port 0–65535 (default: ${defaultPort}; 0 selects an available port)\n  --lang ko|en       Interface and CLI language (default: ko)\n  --version          Print version\n  --help             Print help\n\nOpen the printed 127.0.0.1 address in your browser. The console uses synthetic return data.\n`);
     return;
   }
-  process.stdout.write(`반품 검수 콘솔\n\n사용법:\n  return-review-console [--data-dir <경로>] [--port <번호>] [--lang ko|en]\n\n옵션:\n  --data-dir <경로>  데이터 저장 폴더 (기본값: 사용자 데이터 폴더)\n  --port <번호>     로컬 서버 포트 0~65535 (기본값: ${defaultPort}; 0은 빈 포트 자동 선택)\n  --lang ko|en      화면과 CLI 언어 (기본값: ko)\n  --version         버전 출력\n  --help            도움말 출력\n\n브라우저에서 표시된 127.0.0.1 주소를 여세요. 합성 반품 데이터로 검수 흐름을 연습할 수 있습니다.\n`);
+  process.stdout.write(`반품 검수 콘솔\n\n사용법:\n  return-review-console [--data-dir <경로>] [--port <번호>] [--lang ko|en]\n  return-review-console backup --out <새-파일> [--data-dir <경로>]\n  return-review-console restore --from <백업-파일> --data-dir <새-폴더>\n\n옵션:\n  --data-dir <경로>  데이터 저장 폴더 (기본값: 사용자 데이터 폴더)\n  --port <번호>     로컬 서버 포트 0~65535 (기본값: ${defaultPort}; 0은 빈 포트 자동 선택)\n  --lang ko|en      화면과 CLI 언어 (기본값: ko)\n  --version         버전 출력\n  --help            도움말 출력\n\n브라우저에서 표시된 127.0.0.1 주소를 여세요. 합성 반품 데이터로 검수 흐름을 연습할 수 있습니다.\n`);
 }
 
 function explainError(error, port, dataDir, lang, phase = 'data') {
@@ -166,6 +187,23 @@ async function main() {
   if (options.command === 'version') {
     const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
     process.stdout.write(`${manifest.version}\n`);
+    return;
+  }
+  if (options.command === 'backup' || options.command === 'restore') {
+    const { backupDatabase, restoreDatabase, BackupError } = await import('../server/backup.mjs');
+    const copy = messages[options.lang];
+    try {
+      if (options.command === 'backup') {
+        await backupDatabase(join(options.dataDir, databaseFile), options.snapshot);
+        process.stdout.write(copy.backup(options.snapshot) + '\n');
+      } else {
+        await restoreDatabase(options.snapshot, options.dataDir, databaseFile);
+        process.stdout.write(copy.restore(options.dataDir) + '\n');
+      }
+    } catch (error) {
+      if (error instanceof BackupError) throw new Error(copy[error.code], { cause: error });
+      throw error;
+    }
     return;
   }
 

@@ -1,6 +1,6 @@
 {
   "name": "@ihyeon/return-review-console",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "A local return review console with durable approval history",
   "homepage": "https://www.npmjs.com/package/@ihyeon/return-review-console",
   "repository": {
@@ -19,6 +19,7 @@
     "bin/return-review-console.mjs",
     "server/index.mjs",
     "server/storage.mjs",
+    "server/backup.mjs",
     "shared/fixtures.json",
     "dist/",
     "README.md"
