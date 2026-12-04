@@ -9,6 +9,34 @@ export class BackupError extends Error {
   }
 }
 
+function isSavedRecord(record, id) {
+  return record?.id === id && typeof id === 'string' && id.length > 0 &&
+    ['item', 'sku', 'reason', 'receivedAt', 'condition', 'warehouse', 'customer'].every(field => typeof record[field] === 'string') &&
+    ['pending', 'held', 'approved', 'rejected'].includes(record.status) &&
+    Number.isSafeInteger(record.version) && record.version > 0 &&
+    (record.assignee === undefined || typeof record.assignee === 'string') &&
+    Array.isArray(record.events) && record.events.every(event => event &&
+      ['id', 'at', 'actor', 'label'].every(field => typeof event[field] === 'string') &&
+      (event.memo === undefined || typeof event.memo === 'string'));
+}
+
+function validateSnapshot(file) {
+  const database = new DatabaseSync(file, { readOnly: true });
+  try {
+    database.exec('PRAGMA trusted_schema = OFF');
+    for (const row of database.prepare('SELECT id, payload FROM return_records').iterate()) {
+      if (!isSavedRecord(JSON.parse(row.payload), row.id)) throw new Error('Invalid return record');
+    }
+    for (const row of database.prepare('SELECT record_id, response_json, etag FROM approval_receipts').iterate()) {
+      if (!isSavedRecord(JSON.parse(row.response_json), row.record_id) || typeof row.etag !== 'string' || !row.etag) {
+        throw new Error('Invalid approval receipt');
+      }
+    }
+  } finally {
+    database.close();
+  }
+}
+
 export async function backupDatabase(source, destination) {
   let database;
   try {
@@ -33,6 +61,8 @@ export async function backupDatabase(source, destination) {
       const handle = await open(file, 'wx', 0o600);
       await handle.close();
       database.prepare('VACUUM INTO ?').run(file);
+      // Validate the actual snapshot because a live workspace can change during a backup.
+      try { validateSnapshot(file); } catch (error) { throw new BackupError('invalidSource', error); }
       const snapshot = await open(file, 'r+');
       try { await snapshot.sync(); } finally { await snapshot.close(); }
       await link(file, destination);
@@ -40,6 +70,7 @@ export async function backupDatabase(source, destination) {
       await rm(staging, { recursive: true, force: true });
     }
   } catch (error) {
+    if (error instanceof BackupError) throw error;
     throw new BackupError(error.code === 'EEXIST' ? 'targetExists' : 'copyFailed', error);
   } finally {
     database.close();
