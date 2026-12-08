@@ -33,6 +33,7 @@ function json(response, status, value, headers = {}, headOnly = false) {
   response.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
     ...headers,
   });
   response.end(headOnly ? undefined : payload);
@@ -92,6 +93,7 @@ async function serveStatic(pathname, response, headOnly = false) {
       response.writeHead(200, {
         'Content-Type': mimeTypes[extname(filePath)] ?? 'application/octet-stream',
         'Content-Length': file.byteLength,
+        'X-Content-Type-Options': 'nosniff',
       });
       response.end(headOnly ? undefined : file);
       return;
@@ -106,6 +108,7 @@ async function serveStatic(pathname, response, headOnly = false) {
       response.writeHead(200, {
         'Content-Type': mimeTypes['.html'],
         'Content-Length': index.byteLength,
+        'X-Content-Type-Options': 'nosniff',
       });
       response.end(headOnly ? undefined : index);
       return;
@@ -228,7 +231,7 @@ export function createReturnServer({ qa = process.env.RETURN_QA === '1', databas
         }
         batches.push(batch);
         if (batches.length > maxCollectedBatches) batches.shift();
-        response.writeHead(204, { 'Cache-Control': 'no-store' });
+        response.writeHead(204, { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
         response.end();
         return;
       }

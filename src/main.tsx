@@ -178,7 +178,8 @@ function updateLocation(id: string | null) {
 }
 
 function Status({ record, language, detailed = false, focusRef }: { record: ReturnRecord; language: Language; detailed?: boolean; focusRef?: Ref<HTMLSpanElement> }) {
-  return <Badge className={`return-status return-status--${record.status}`} tone={record.status === 'approved' ? 'success' : 'warning'}
+  const tone = record.status === 'approved' ? 'success' : record.status === 'rejected' ? 'danger' : 'warning';
+  return <Badge className={`return-status return-status--${record.status}`} tone={tone}
     ref={focusRef} tabIndex={focusRef ? -1 : undefined} size="sm" data-testid={detailed ? 'record-status' : undefined}>
     <span aria-hidden="true" />{copy[language][record.status]}
   </Badge>;
@@ -446,7 +447,7 @@ function ReviewDecision({ command, current, reviewer, language, onUpdate, status
           disabled={!uncertain && required && !memo.trim()}>{uncertain ? t.retrySameRequest : confirmLabel}</Button>}
       </>}>
       <form id={`review-${command}-form`} className="approval-form" onSubmit={event => { event.preventDefault(); void confirm(); }}>
-        <p className="reviewer-line"><UserRound size={16} aria-hidden="true" />{t.reviewerApproval(displayName(reviewer, language))}</p>
+        <p className="reviewer-line"><UserRound size={16} aria-hidden="true" />{t.reviewerDecision(command, displayName(reviewer, language))}</p>
         {message === 'failed' && <p className="notice notice--error" role="alert" ref={notice} tabIndex={-1}><CircleAlert size={18} aria-hidden="true" />{t.decisionFailed}</p>}
         {uncertain && <p className="notice notice--error" role="alert" ref={notice} tabIndex={-1}><CircleAlert size={18} aria-hidden="true" />{t.decisionUncertain}</p>}
         {(message === 'conflict' || message === 'workspace') && <p className="notice" role="alert" ref={notice} tabIndex={-1}><CircleAlert size={18} aria-hidden="true" />
@@ -858,7 +859,7 @@ function App() {
           <div><dt><Check size={17} aria-hidden="true" />{t.approved}</dt><dd>{counts.approved}<span>{t.countSuffix(counts.approved)}</span></dd></div>
           <div><dt><CircleAlert size={17} aria-hidden="true" />{t.rejected}</dt><dd>{counts.rejected}<span>{t.countSuffix(counts.rejected)}</span></dd></div>
         </dl>
-        <section className="held-review" data-mobile-detail={mobileDetail}>
+        <section className="held-review" aria-label={t.heldQueue} data-mobile-detail={mobileDetail}>
           <div className="held-controls">
             <button type="button" disabled={!workspaceId.current} aria-pressed={assignmentFilter === 'unassigned'}
               onClick={() => toggleAssignmentFilter('unassigned')}>{t.unassigned}</button>
@@ -882,7 +883,7 @@ function App() {
                 item.assignee ? displayName(item.assignee, language) : t.unassigned },
               { id: 'status', header: t.reviewStatus, cell: item => <Status record={item} language={language} /> },
               { id: 'details', header: t.detail, cell: item =>
-                <button type="button" className="open-held-detail" onClick={() => select(item.id)}>{t.openDetail}</button> },
+                <button type="button" className="open-held-detail" aria-label={`${t.openDetail}: ${item.id}`} onClick={() => select(item.id)}>{t.openDetail}</button> },
             ]}
             rows={heldRows}
             getRowId={item => item.id}
@@ -936,10 +937,13 @@ function App() {
                   aria-current={item.id === selected ? 'true' : undefined} onClick={() => select(item.id)}>
                   <span className="row-copy"><span className="row-id">{item.id}</span><strong>{displayFixture(item.item, language)}</strong>
                     <span className="row-date">{language === 'ko' ? `${formatDate(item.receivedAt, language, true)} ${t.received}` : `${t.received} ${formatDate(item.receivedAt, language, true)}`}</span>
-                    {item.status === 'held' && <>
-                      <span className="row-hold-reason">{t.holdReason}: {lastHoldEvent(item)?.memo}</span>
-                      <span className="row-assignee">{t.assignee}: {item.assignee ? displayName(item.assignee, language) : t.unassigned}</span>
-                    </>}</span>
+                    {item.status === 'held' && (() => {
+                      const holdEvent = lastHoldEvent(item);
+                      return <>
+                        <span className="row-hold-reason">{t.holdReason}: {holdEvent?.memo ? displayMemo(holdEvent.id, holdEvent.memo, language) : ''}</span>
+                        <span className="row-assignee">{t.assignee}: {item.assignee ? displayName(item.assignee, language) : t.unassigned}</span>
+                      </>;
+                    })()}</span>
                   <span className="row-end"><Status record={item} language={language} /><ChevronRight size={17} aria-hidden="true" /></span>
                 </button>
               </li>)}</ul>}
@@ -979,11 +983,14 @@ function App() {
                     </li>)}</ol>
                   </section>
                 </div>
-                {record.status === 'held' && <p className="hold-reason"><strong>{t.holdReason}</strong>{lastHoldEvent(record)?.memo}</p>}
+                {record.status === 'held' && (() => {
+                  const holdEvent = lastHoldEvent(record);
+                  return <p className="hold-reason"><strong>{t.holdReason}</strong>{holdEvent?.memo ? displayMemo(holdEvent.id, holdEvent.memo, language) : ''}</p>;
+                })()}
                 <LegacyReviewNotes id={record.id} reviewer={reviewer} language={language} />
                 <Assignment key={`${detail.workspaceId}:${record.id}:${reviewer}:assignment`} current={detail} reviewer={reviewer} language={language} onUpdate={update} />
                 <Approval key={`${detail.workspaceId}:${record.id}:${reviewer}:approval`} current={detail} reviewer={reviewer} language={language} onUpdate={update} />
-                <div className="decision-actions" aria-label={t.reviewDecisions}>
+                <div className="decision-actions" role="group" aria-label={t.reviewDecisions}>
                   <ReviewDecision key={`${detail.workspaceId}:${record.id}:${reviewer}:hold`} command="hold" current={detail} reviewer={reviewer} language={language} onUpdate={update} statusRef={detailStatus} />
                   <ReviewDecision key={`${detail.workspaceId}:${record.id}:${reviewer}:reapprove`} command="reapprove" current={detail} reviewer={reviewer} language={language} onUpdate={update} statusRef={detailStatus} />
                   <ReviewDecision key={`${detail.workspaceId}:${record.id}:${reviewer}:reject`} command="reject" current={detail} reviewer={reviewer} language={language} onUpdate={update} statusRef={detailStatus} />
@@ -993,7 +1000,8 @@ function App() {
           </section>
         </div>
         {isWebDemo && <nav className="demo-links" aria-label={t.projectLinks}>
-          <a href={`https://portfolio.hyeonse.dev/${language === 'en' ? 'en/' : ''}about/#return-review-console`}>{t.projectOverview}</a>
+          <a href={`https://hyeonse.dev/${language === 'en' ? 'en/' : ''}about/#return-review-console`}>{t.projectOverview}</a>
+          <a href={`https://qa.hyeonse.dev/${language === 'en' ? '?lang=en' : '?lang=ko'}`}>QA Suite</a>
           <a href="https://github.com/hyeonse-swing/return-review-console">GitHub</a>
           <a href="https://www.npmjs.com/package/@ihyeon/return-review-console">{t.npmPackage}</a>
         </nav>}
