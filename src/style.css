@@ -73,7 +73,7 @@ html[lang='en'] .summary dd span { margin-left: 0; }
 .held-controls button { min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface-raised); color: var(--ink); font-size: 12px; font-weight: 650; }
 .held-controls button[aria-pressed='true'] { border-color: var(--green); background: var(--green-wash); color: var(--green); }
 .held-reason-cell { display: block; max-width: 24ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.open-held-detail { min-height: 40px; padding: 0 8px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface-raised); color: var(--green); white-space: nowrap; }
+.open-held-detail { min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface-raised); color: var(--green); white-space: nowrap; }
 .open-held-detail:hover { background: var(--green-wash); }
 
 .workbench { display: grid; grid-template-columns: minmax(280px, 37fr) minmax(0, 63fr); background: var(--surface-raised); border: 1px solid var(--line); border-radius: 4px; align-items: stretch; }

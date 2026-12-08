@@ -92,6 +92,10 @@ export const copy = {
     retrySameRequest: '같은 요청 재시도',
     confirmApproval: '승인 확정',
     reviewerApproval: (name: string) => `${name} 담당자로 승인`,
+    reviewerDecision: (command: 'hold' | 'reapprove' | 'reject', name: string) =>
+      command === 'hold' ? `${name} 담당자로 보류`
+        : command === 'reject' ? `${name} 담당자로 반려`
+        : `${name} 담당자로 재검수 승인`,
     failed: '승인 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.',
     uncertainNotice: '승인 결과를 확인하지 못했어요. 같은 요청으로 다시 확인해 주세요.',
     conflictSelf: '이미 승인된 반품 건이에요.',
@@ -219,6 +223,10 @@ export const copy = {
     retrySameRequest: 'Retry the same request',
     confirmApproval: 'Confirm approval',
     reviewerApproval: (name: string) => `Approving as ${name}`,
+    reviewerDecision: (command: 'hold' | 'reapprove' | 'reject', name: string) =>
+      command === 'hold' ? `Putting on hold as ${name}`
+        : command === 'reject' ? `Rejecting as ${name}`
+        : `Approving as ${name}`,
     failed: 'Could not process the approval. Please try again shortly.',
     uncertainNotice: 'The approval result could not be confirmed. Check again with the same request.',
     conflictSelf: 'This return has already been approved.',
