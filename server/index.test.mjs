@@ -594,3 +594,25 @@ test('unexpected Host and cross-origin mutations are rejected before state chang
     assert.equal(sameOrigin.status, 200);
   });
 });
+
+test('HEAD requests succeed for app entry and read-only return API routes', async () => {
+  await withServer(false, async url => {
+    const home = await fetch(`${url}/`, { method: 'HEAD' });
+    assert.equal(home.status, 200);
+    assert.match(home.headers.get('content-type') ?? '', /^text\/html/);
+    assert.equal(await home.text(), '');
+
+    const list = await fetch(`${url}/api/returns`, { method: 'HEAD' });
+    assert.equal(list.status, 200);
+    assert.ok(list.headers.get('x-workspace-id'));
+    assert.equal(await list.text(), '');
+
+    const detail = await fetch(`${url}/api/returns/RET-2418`, { method: 'HEAD' });
+    assert.equal(detail.status, 200);
+    assert.match(detail.headers.get('etag') ?? '', /^"[a-f0-9-]{36}:1"$/);
+    assert.equal(await detail.text(), '');
+
+    const unsupported = await fetch(`${url}/`, { method: 'POST' });
+    assert.equal(unsupported.status, 405);
+  });
+});

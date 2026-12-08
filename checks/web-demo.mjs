@@ -18,21 +18,25 @@ async function startPreview() {
   const preview = spawn(process.execPath, [
     join(root, 'node_modules', 'vite', 'bin', 'vite.js'),
     'preview', '--host', '127.0.0.1', '--port', '0', '--outDir', 'dist-demo',
-  ], { cwd: root, env: { ...process.env, FORCE_COLOR: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  ], { cwd: root, env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
 
   const origin = await new Promise((resolve, reject) => {
     let output = '';
-    const timeout = setTimeout(() => reject(new Error(`Vite preview did not start. ${output}`)), 15_000);
+    const timeout = setTimeout(() => {
+      preview.kill();
+      reject(new Error(`Vite preview did not start. ${output}`));
+    }, 15_000);
     function onChunk(chunk) {
       output += chunk.toString();
-      const url = output.match(/http:\/\/127\.0\.0\.1:\d+\//)?.[0];
+      const plain = output.replace(/\u001b\[[0-9;]*m/g, '');
+      const url = plain.match(/http:\/\/127\.0\.0\.1:\d+\//)?.[0];
       if (!url) return;
       clearTimeout(timeout);
       resolve(new URL(url).origin);
     }
     preview.stdout.on('data', onChunk);
     preview.stderr.on('data', onChunk);
-    preview.once('error', error => { clearTimeout(timeout); reject(error); });
+    preview.once('error', error => { clearTimeout(timeout); preview.kill(); reject(error); });
     preview.once('exit', code => { clearTimeout(timeout); reject(new Error(`Vite preview exited ${code}. ${output}`)); });
   });
   return { origin, preview };

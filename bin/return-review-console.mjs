@@ -6,7 +6,30 @@ import { join, resolve, isAbsolute } from 'node:path';
 
 const defaultPort = 4332;
 const databaseFile = 'console.sqlite';
-let outputLang = 'ko';
+const minNodeVersion = [22, 13, 0];
+
+function detectLocaleLanguage(env = process.env) {
+  let locale = (env.LC_ALL || env.LC_MESSAGES || env.LANG || '').trim();
+  if (!locale) {
+    try {
+      locale = Intl.DateTimeFormat().resolvedOptions().locale;
+    } catch {
+      locale = '';
+    }
+  }
+  return /^ko(?:[-_.]|$)/i.test(locale ?? '') ? 'ko' : 'en';
+}
+
+function isSupportedNodeVersion(version = process.versions.node) {
+  const parts = String(version).split('.').slice(0, 3).map(Number);
+  if (parts.length < 3 || parts.some(Number.isNaN)) return false;
+  for (let index = 0; index < 3; index += 1) {
+    if (parts[index] !== minNodeVersion[index]) return parts[index] > minNodeVersion[index];
+  }
+  return true;
+}
+
+let outputLang = detectLocaleLanguage();
 
 const messages = {
   ko: {
@@ -26,6 +49,7 @@ const messages = {
     invalidSource: '원본을 읽을 수 없거나 유효한 반품 검수 SQLite 파일이 아닙니다.',
     targetExists: '이미 파일 또는 폴더가 있습니다. 새 경로를 지정하세요.',
     copyFailed: '백업 또는 복원 파일을 만들 수 없습니다. 경로와 쓰기 권한을 확인하세요.',
+    unsupportedNode: (version) => `Node.js 22.13.0 이상이 필요합니다 (현재 버전: ${version}). 이 콘솔은 Node.js 내장 SQLite(node:sqlite)를 사용하므로 Node.js를 업그레이드한 뒤 다시 실행하세요.`,
     error: '오류',
   },
   en: {
@@ -45,6 +69,7 @@ const messages = {
     invalidSource: 'The source is unreadable or is not a valid Return Review Console SQLite database.',
     targetExists: 'The destination already exists. Choose a new path.',
     copyFailed: 'Cannot create the snapshot. Check the destination path and write permissions.',
+    unsupportedNode: (version) => `Node.js 22.13.0 or later is required (current: ${version}). Return Review Console requires the built-in node:sqlite module; upgrade Node.js and try again.`,
     error: 'Error',
   },
 };
@@ -85,7 +110,7 @@ function parseLanguage(args) {
 
 function parseArgs(args) {
   const requestedLanguage = parseLanguage(args);
-  const lang = requestedLanguage ?? 'ko';
+  const lang = requestedLanguage ?? detectLocaleLanguage();
   outputLang = lang;
   if (args.includes('--help') || args.includes('-h')) return { command: 'help', lang };
   if (args.includes('--version') || args.includes('-v')) return { command: 'version', lang };
@@ -127,10 +152,10 @@ function parseArgs(args) {
 
 function printHelp(lang) {
   if (lang === 'en') {
-    process.stdout.write(`Return Review Console\n\nUsage:\n  return-review-console [--data-dir <path>] [--port <number>] [--lang ko|en]\n  return-review-console backup --out <new-file> [--data-dir <path>]\n  return-review-console restore --from <backup-file> --data-dir <new-directory>\n\nOptions:\n  --data-dir <path>  Data directory (default: user data directory)\n  --port <number>    Local server port 0–65535 (default: ${defaultPort}; 0 selects an available port)\n  --lang ko|en       Interface and CLI language (default: ko)\n  --version          Print version\n  --help             Print help\n\nOpen the printed 127.0.0.1 address in your browser. The console uses synthetic return data.\n`);
+    process.stdout.write(`Return Review Console\n\nUsage:\n  return-review-console [--data-dir <path>] [--port <number>] [--lang ko|en]\n  return-review-console backup --out <new-file> [--data-dir <path>]\n  return-review-console restore --from <backup-file> --data-dir <new-directory>\n\nOptions:\n  --data-dir <path>  Data directory (default: user data directory)\n  --port <number>    Local server port 0–65535 (default: ${defaultPort}; 0 selects an available port)\n  --lang ko|en       Interface and CLI language (default: from locale, ko or en)\n  --version          Print version\n  --help             Print help\n\nOpen the printed 127.0.0.1 address in your browser. The console uses synthetic return data.\n`);
     return;
   }
-  process.stdout.write(`반품 검수 콘솔\n\n사용법:\n  return-review-console [--data-dir <경로>] [--port <번호>] [--lang ko|en]\n  return-review-console backup --out <새-파일> [--data-dir <경로>]\n  return-review-console restore --from <백업-파일> --data-dir <새-폴더>\n\n옵션:\n  --data-dir <경로>  데이터 저장 폴더 (기본값: 사용자 데이터 폴더)\n  --port <번호>     로컬 서버 포트 0~65535 (기본값: ${defaultPort}; 0은 빈 포트 자동 선택)\n  --lang ko|en      화면과 CLI 언어 (기본값: ko)\n  --version         버전 출력\n  --help            도움말 출력\n\n브라우저에서 표시된 127.0.0.1 주소를 여세요. 합성 반품 데이터로 검수 흐름을 연습할 수 있습니다.\n`);
+  process.stdout.write(`반품 검수 콘솔\n\n사용법:\n  return-review-console [--data-dir <경로>] [--port <번호>] [--lang ko|en]\n  return-review-console backup --out <새-파일> [--data-dir <경로>]\n  return-review-console restore --from <백업-파일> --data-dir <새-폴더>\n\n옵션:\n  --data-dir <경로>  데이터 저장 폴더 (기본값: 사용자 데이터 폴더)\n  --port <번호>     로컬 서버 포트 0~65535 (기본값: ${defaultPort}; 0은 빈 포트 자동 선택)\n  --lang ko|en      화면과 CLI 언어 (기본값: 로케일에 따라 ko 또는 en)\n  --version         버전 출력\n  --help            도움말 출력\n\n브라우저에서 표시된 127.0.0.1 주소를 여세요. 합성 반품 데이터로 검수 흐름을 연습할 수 있습니다.\n`);
 }
 
 function explainError(error, port, dataDir, lang, phase = 'data') {
@@ -144,6 +169,9 @@ function explainError(error, port, dataDir, lang, phase = 'data') {
   if (error?.code === 'EISDIR') return copy.pathIsDirectory(dataDir);
   if (error?.code === 'EACCES' || error?.code === 'EPERM' || error?.code === 'EROFS') {
     return copy.dataDenied(dataDir);
+  }
+  if (error?.code === 'ERR_UNKNOWN_BUILTIN_MODULE' && String(error.message).includes('node:sqlite')) {
+    return copy.unsupportedNode(process.version);
   }
   if (error?.code === 'ERR_SQLITE_ERROR') {
     return copy.sqliteFailed(dataDir, error.message);
@@ -189,6 +217,9 @@ async function main() {
     process.stdout.write(`${manifest.version}\n`);
     return;
   }
+  if (!isSupportedNodeVersion()) {
+    throw new Error(messages[options.lang].unsupportedNode(process.version));
+  }
   if (options.command === 'backup' || options.command === 'restore') {
     const { backupDatabase, restoreDatabase, BackupError } = await import('../server/backup.mjs');
     const copy = messages[options.lang];
@@ -232,7 +263,7 @@ async function main() {
   }
 
   const address = server.address();
-  const languageQuery = options.requestedLanguage ? `/?lang=${options.requestedLanguage}` : '';
+  const languageQuery = `/?lang=${options.lang}`;
   const url = `http://127.0.0.1:${address.port}${languageQuery}`;
   process.stdout.write(messages[options.lang].running(url, options.dataDir));
 

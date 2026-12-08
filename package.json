@@ -1,6 +1,6 @@
 {
   "name": "@ihyeon/return-review-console",
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "A local return review console with durable approval history",
   "homepage": "https://www.npmjs.com/package/@ihyeon/return-review-console",
   "repository": {
@@ -9,6 +9,28 @@
   },
   "license": "MIT",
   "type": "module",
+  "main": "./server/index.mjs",
+  "types": "./server/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./server/index.d.ts",
+      "default": "./server/index.mjs"
+    },
+    "./server/index.mjs": {
+      "types": "./server/index.d.ts",
+      "default": "./server/index.mjs"
+    },
+    "./server/storage.mjs": {
+      "types": "./server/storage.d.ts",
+      "default": "./server/storage.mjs"
+    },
+    "./server/backup.mjs": {
+      "types": "./server/backup.d.ts",
+      "default": "./server/backup.mjs"
+    },
+    "./shared/fixtures.json": "./shared/fixtures.json",
+    "./package.json": "./package.json"
+  },
   "engines": {
     "node": ">=22.13.0"
   },
@@ -18,8 +40,11 @@
   "files": [
     "bin/return-review-console.mjs",
     "server/index.mjs",
+    "server/index.d.ts",
     "server/storage.mjs",
+    "server/storage.d.ts",
     "server/backup.mjs",
+    "server/backup.d.ts",
     "shared/fixtures.json",
     "dist/",
     "README.md"

@@ -13,14 +13,23 @@ Open the [Return Desk demo](https://return-desk.hyeonse.dev/?lang=en) in your br
 Use Node.js 22.13 or later. Run the command and open the address printed in your terminal. The default port is `4332`. Use `--port 0` to choose an available port.
 
 ```sh
-npx --yes @ihyeon/return-review-console@latest --lang en
+npx --yes @ihyeon/return-review-console@latest
 ```
 
-Use the language selector to switch the interface at any time. For a fresh set of sample returns, supply a new `--data-dir`. The same directory preserves approval records and information used to replay an approval request. Use synthetic data for the exercises.
+The CLI and printed startup URL default to Korean when your system locale (`LC_ALL`, `LC_MESSAGES`, `LANG`, or runtime locale) is Korean, and English otherwise. Pass `--lang ko` or `--lang en` to override it, or use the language selector in the interface at any time. For a fresh set of sample returns, supply a new `--data-dir`. The same directory preserves approval records and information used to replay an approval request. Use synthetic data for the exercises.
 
 ```sh
 npx --yes @ihyeon/return-review-console@latest --lang en --data-dir ./return-review-data --port 0
-npx --yes @ihyeon/return-review-console@latest --lang en --help
+npx --yes @ihyeon/return-review-console@latest --help
+```
+
+To embed the local server programmatically from Node.js (ESM or Node `>=22.13.0` `require()`), import `createReturnServer`:
+
+```js
+import { createReturnServer } from '@ihyeon/return-review-console';
+
+const server = createReturnServer({ databasePath: '/absolute/path/console.sqlite' });
+server.listen(0, '127.0.0.1');
 ```
 
 ### Try a conflicting approval
@@ -69,5 +78,13 @@ Open a held return and choose **Assign to me**. The current reviewer appears in 
 To try a conflict, open the same held return in two tabs and choose a different reviewer in each. Both tabs can press **Assign to me**. One request succeeds; the other receives the current assignment and can see the winning reviewer. Reload either tab to check persistence. The browser demo stores assignments in IndexedDB within the same browser profile, while the npm app stores them in SQLite across restarts.
 
 The local API accepts `POST /api/returns/:id/assign` and `/unassign` with a JSON `reviewer`, the current `If-Match` ETag, and an `Idempotency-Key` UUID. A stale version returns `412` with the current record. A retry with the same key and request fields returns the saved result with one history event. Older records without an `assignee` are unassigned.
+
+### Compatibility
+
+- **Node.js**: `>=22.13.0` (required for the built-in `node:sqlite` module). Running the CLI on older Node.js versions exits non-zero with a localized requirement message before creating data files. The package `exports` entry (`@ihyeon/return-review-console`) supports ESM `import`, Node `>=22.13.0` `require()`, and bundled TypeScript `.d.ts` declarations.
+- **Operating systems**: Verified on macOS, Linux, and Windows, including data and backup paths containing Korean characters and spaces.
+- **Browsers**: Verified on Chromium, Firefox, and WebKit across desktop and mobile viewports.
+- **Data folders & backups**: Existing SQLite data directories (including pre-reinspection 0.1.x records and approval receipts) and snapshots remain readable. Restores validate record and receipt payloads before activating a new directory.
+- **Not verified**: Node.js versions below `22.13.0` (unsupported), physical iOS/Android mobile browsers, and screen reader spoken output (accessibility checks cover accessible names, roles, and keyboard focus).
 
 The server binds to the local loopback interface. The package is released under the MIT license and includes notices for bundled dependencies.
