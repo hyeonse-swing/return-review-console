@@ -13,14 +13,23 @@
 Node.js 22.13 이상에서 다음 명령을 실행하고, 터미널에 표시된 주소를 여세요. 기본 포트는 `4332`입니다. `--port 0`은 비어 있는 포트를 선택합니다.
 
 ```sh
-npx --yes @ihyeon/return-review-console@latest --lang ko
+npx --yes @ihyeon/return-review-console@latest
 ```
 
-화면의 언어 선택에서 한국어와 영어를 전환할 수 있습니다. 다른 실습을 시작하려면 새 `--data-dir`을 지정하세요. 같은 폴더를 사용하면 승인 기록과 재시도 정보가 유지됩니다. 실습에는 합성 데이터를 사용하세요.
+CLI와 시작 주소의 기본 언어는 시스템 로케일(`LC_ALL`, `LC_MESSAGES`, `LANG`, 런타임 로케일 순)이 한국어면 `ko`, 그 외에는 `en`으로 자동 설정됩니다. `--lang ko` 또는 `--lang en`으로 직접 지정할 수 있으며, 화면의 언어 선택에서도 언제든 전환할 수 있습니다. 다른 실습을 시작하려면 새 `--data-dir`을 지정하세요. 같은 폴더를 사용하면 승인 기록과 재시도 정보가 유지됩니다. 실습에는 합성 데이터를 사용하세요.
 
 ```sh
 npx --yes @ihyeon/return-review-console@latest --lang ko --data-dir ./return-review-data --port 0
-npx --yes @ihyeon/return-review-console@latest --lang ko --help
+npx --yes @ihyeon/return-review-console@latest --help
+```
+
+Node.js 코드에서 로컬 서버를 직접 띄우려면 ESM `import` 또는 Node `>=22.13.0`의 `require()`로 `createReturnServer`를 가져올 수 있습니다.
+
+```js
+import { createReturnServer } from '@ihyeon/return-review-console';
+
+const server = createReturnServer({ databasePath: '/absolute/path/console.sqlite' });
+server.listen(0, '127.0.0.1');
 ```
 
 ### 두 담당자의 승인 충돌 체험
@@ -69,5 +78,13 @@ HTTP API는 기존 직접 승인 주소와 같은 `If-Match` 및 선택적 `Idem
 같은 보류 건을 두 탭에서 열고 서로 다른 검수 담당자를 선택해 **내가 맡기**를 누르면 한 요청만 반영됩니다. 다른 탭에는 현재 담당자가 표시됩니다. 두 탭을 새로고침해도 담당 상태가 유지됩니다. 웹 데모는 같은 브라우저 프로필의 IndexedDB에, npm 설치판은 재시작해도 남는 SQLite에 저장합니다.
 
 로컬 API의 `POST /api/returns/:id/assign`과 `/unassign`은 JSON `reviewer`, 최신 `If-Match` ETag, UUID 형식의 `Idempotency-Key`를 받습니다. 오래된 버전은 현재 기록과 함께 `412`를 반환합니다. 같은 요청 ID와 입력으로 재시도하면 저장된 응답을 돌려주며 이력은 한 번만 남습니다. 예전 기록에 `assignee`가 없으면 미배정으로 읽습니다.
+
+### 호환성
+
+- **Node.js**: `>=22.13.0` (내장 `node:sqlite` 모듈 필요). 더 낮은 Node.js 버전에서 CLI를 실행하면 데이터 파일을 만들기 전에 현재 언어에 맞는 안내를 출력하고 0이 아닌 코드로 종료합니다. 패키지 `exports`(`@ihyeon/return-review-console`)는 ESM `import`, Node `>=22.13.0`의 `require()`, 번들 TypeScript `.d.ts` 선언을 지원합니다.
+- **운영체제**: macOS, Linux, Windows에서 확인했으며 한글과 공백이 포함된 데이터·백업 경로도 검증했습니다.
+- **브라우저**: Chromium, Firefox, WebKit의 데스크톱 및 모바일 뷰포트에서 확인했습니다.
+- **데이터 폴더와 백업**: 기존 SQLite 데이터 폴더(재검수 도입 전 0.1.x 기록과 승인 영수증 포함)와 백업을 그대로 읽을 수 있습니다. 복원 시에는 새 폴더를 활성화하기 전에 기록과 영수증의 유효성을 검사합니다.
+- **미확인 항목**: `22.13.0` 미만 Node.js(미지원), 실기기 iOS/Android 모바일 브라우저, 스크린 리더의 실제 음성 출력(접근성 검증은 접근 가능한 이름·역할·키보드 초점 기준).
 
 서버는 로컬 루프백에서 실행됩니다. MIT 라이선스로 배포하며 번들 의존성의 라이선스 고지를 함께 제공합니다.

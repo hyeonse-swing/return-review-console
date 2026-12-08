@@ -43,18 +43,26 @@ async function packageFingerprint(directory) {
   return createHash('sha256').update(entries.sort().join('\n')).digest('hex');
 }
 
-async function runCli(bin, args, cwd) {
-  const { stdout, stderr } = await runFile(bin, args, { cwd, timeout: 15_000, maxBuffer: 1024 * 1024 });
+function localeEnv(overrides = {}) {
+  const env = { ...process.env };
+  delete env.LC_ALL;
+  delete env.LC_MESSAGES;
+  delete env.LANG;
+  return { ...env, ...overrides };
+}
+
+async function runCli(bin, args, cwd, env = process.env) {
+  const { stdout, stderr } = await runFile(bin, args, { cwd, env, timeout: 15_000, maxBuffer: 1024 * 1024 });
   return `${stdout}${stderr}`.trim();
 }
 
-async function startCli(bin, cwd, dataDir, language) {
+async function startCli(bin, cwd, dataDir, language, env = process.env) {
   await mkdir(dataDir, { recursive: true });
   const args = ['--data-dir', dataDir, '--port', '0'];
   if (language) args.push('--lang', language);
   const child = spawn(bin, args, {
     cwd,
-    env: { ...process.env, RETURN_QA: '1' },
+    env: { ...env, RETURN_QA: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let stderr = '';
@@ -403,27 +411,57 @@ async function main() {
     const bin = join(installDir, 'node_modules', '.bin', binName);
     assert.ok((await stat(bin)).isFile(), 'npm binary link must resolve to an executable file');
     const before = await packageFingerprint(packageDir);
-    const help = await runCli(bin, ['--help'], installDir);
-    assert.match(help, /사용법:/, 'default CLI help must be Korean');
-    assert.match(help, /--data-dir/);
-    assert.match(help, /--port/);
-    assert.match(help, /--lang ko\|en/);
-    const englishHelp = await runCli(bin, ['--lang', 'en', '--help'], installDir);
-    assert.match(englishHelp, /Usage:/, 'English CLI help must be English');
+    const koreanLocaleHelp = await runCli(bin, ['--help'], installDir, localeEnv({ LANG: 'ko_KR.UTF-8' }));
+    assert.match(koreanLocaleHelp, /사용법:/, 'Korean locale CLI help must be Korean');
+    assert.match(koreanLocaleHelp, /--data-dir/);
+    assert.match(koreanLocaleHelp, /--port/);
+    assert.match(koreanLocaleHelp, /--lang ko\|en/);
+    const englishLocaleHelp = await runCli(bin, ['--help'], installDir, localeEnv({ LANG: 'en_US.UTF-8' }));
+    assert.match(englishLocaleHelp, /Usage:/, 'English locale CLI help must be English');
+    assert.match(englishLocaleHelp, /--lang ko\|en/);
+    const posixLocaleHelp = await runCli(bin, ['--help'], installDir, localeEnv({ LC_ALL: 'C', LANG: 'ko_KR.UTF-8' }));
+    assert.match(posixLocaleHelp, /Usage:/, 'LC_ALL=C CLI help must be English');
+    const koreanOverrideHelp = await runCli(bin, ['--lang', 'ko', '--help'], installDir, localeEnv({ LANG: 'en_US.UTF-8' }));
+    assert.match(koreanOverrideHelp, /사용법:/, '--lang ko must override English locale');
+    const englishHelp = await runCli(bin, ['--lang', 'en', '--help'], installDir, localeEnv({ LANG: 'ko_KR.UTF-8' }));
+    assert.match(englishHelp, /Usage:/, '--lang en must override Korean locale');
     assert.match(englishHelp, /--lang ko\|en/);
     const version = await runCli(bin, ['--version'], installDir);
     assert.equal(version, metadata.version);
+    assert.ok(metadata.exports?.['.']?.default, 'package must define exports["."]');
+    assert.ok(metadata.exports?.['.']?.types, 'package must define exports["."].types');
+    assert.ok((await stat(join(packageDir, 'server', 'index.d.ts'))).isFile(), 'bundled TypeScript declarations must exist');
+    await runFile(process.execPath, [
+      '--input-type=module',
+      '-e',
+      `import { createReturnServer } from '${packageName}';
+       import { createReturnServer as deepCreate } from '${packageName}/server/index.mjs';
+       if (typeof createReturnServer !== 'function' || createReturnServer !== deepCreate) process.exit(1);`,
+    ], { cwd: installDir, timeout: 15_000 });
+    await runFile(process.execPath, [
+      '-e',
+      `const { createReturnServer } = require('${packageName}');
+       if (typeof createReturnServer !== 'function') process.exit(1);`,
+    ], { cwd: installDir, timeout: 15_000 });
     evidence.package = { name: metadata.name, version: metadata.version, license: metadata.license, homepage: metadata.homepage, bin: binName };
     evidence.checks.bundledLicenseAndGuides = true;
     evidence.checks.cliRegistration = true;
     evidence.checks.helpAndVersion = true;
-    const englishCli = await startCli(bin, installDir, join(workspace, 'english-cli-data'), 'en');
+    evidence.checks.libraryExportsAndTypes = true;
+    const englishCli = await startCli(bin, installDir, join(workspace, 'english-cli-data'), undefined, localeEnv({ LANG: 'en_US.UTF-8' }));
     try {
-      assert.equal(new URL(englishCli.advertisedUrl).searchParams.get('lang'), 'en', 'English startup URL must select English');
+      assert.equal(new URL(englishCli.advertisedUrl).searchParams.get('lang'), 'en', 'English locale startup URL must select English');
       requireStatus(await fetch(englishCli.origin), 200, 'English CLI server');
       evidence.checks.englishStartupUrl = true;
     } finally {
       await stopCli(englishCli.child);
+    }
+    const koreanCli = await startCli(bin, installDir, join(workspace, 'korean-cli-data'), undefined, localeEnv({ LANG: 'ko_KR.UTF-8' }));
+    try {
+      assert.equal(new URL(koreanCli.advertisedUrl).searchParams.get('lang'), 'ko', 'Korean locale startup URL must select Korean');
+      evidence.checks.koreanStartupUrl = true;
+    } finally {
+      await stopCli(koreanCli.child);
     }
 
     evidence.checks.restartAndConcurrency = await checkRestartAndConcurrency(bin, installDir, workspace);

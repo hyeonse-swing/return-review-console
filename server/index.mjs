@@ -28,13 +28,14 @@ class HttpError extends Error {
   }
 }
 
-function json(response, status, value, headers = {}) {
+function json(response, status, value, headers = {}, headOnly = false) {
+  const payload = JSON.stringify(value);
   response.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
     ...headers,
   });
-  response.end(JSON.stringify(value));
+  response.end(headOnly ? undefined : payload);
 }
 
 function versionTag(record, workspaceId) {
@@ -63,24 +64,24 @@ async function readJson(request) {
   }
 }
 
-async function serveStatic(pathname, response) {
+async function serveStatic(pathname, response, headOnly = false) {
   let decodedPath;
   try {
     decodedPath = decodeURIComponent(pathname);
   } catch {
-    json(response, 400, { code: 'INVALID_PATH', message: '경로를 읽을 수 없습니다.' });
+    json(response, 400, { code: 'INVALID_PATH', message: '경로를 읽을 수 없습니다.' }, {}, headOnly);
     return;
   }
 
   if (decodedPath.includes('\\') || decodedPath.split('/').includes('..') || decodedPath.split('/').some(part => part.startsWith('.'))) {
-    json(response, 404, { code: 'NOT_FOUND', message: '페이지를 찾을 수 없습니다.' });
+    json(response, 404, { code: 'NOT_FOUND', message: '페이지를 찾을 수 없습니다.' }, {}, headOnly);
     return;
   }
 
   const relativePath = decodedPath === '/' ? '/index.html' : decodedPath;
   const filePath = resolve(distDirectory, `.${relativePath}`);
   if (filePath !== distDirectory && !filePath.startsWith(`${distDirectory}${sep}`)) {
-    json(response, 404, { code: 'NOT_FOUND', message: '페이지를 찾을 수 없습니다.' });
+    json(response, 404, { code: 'NOT_FOUND', message: '페이지를 찾을 수 없습니다.' }, {}, headOnly);
     return;
   }
 
@@ -88,8 +89,11 @@ async function serveStatic(pathname, response) {
     const fileStat = await lstat(filePath);
     if (fileStat.isFile()) {
       const file = await readFile(filePath);
-      response.writeHead(200, { 'Content-Type': mimeTypes[extname(filePath)] ?? 'application/octet-stream' });
-      response.end(file);
+      response.writeHead(200, {
+        'Content-Type': mimeTypes[extname(filePath)] ?? 'application/octet-stream',
+        'Content-Length': file.byteLength,
+      });
+      response.end(headOnly ? undefined : file);
       return;
     }
   } catch (error) {
@@ -99,15 +103,18 @@ async function serveStatic(pathname, response) {
   if (!extname(decodedPath) && !decodedPath.startsWith('/__')) {
     try {
       const index = await readFile(resolve(distDirectory, 'index.html'));
-      response.writeHead(200, { 'Content-Type': mimeTypes['.html'] });
-      response.end(index);
+      response.writeHead(200, {
+        'Content-Type': mimeTypes['.html'],
+        'Content-Length': index.byteLength,
+      });
+      response.end(headOnly ? undefined : index);
       return;
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
     }
   }
 
-  json(response, 404, { code: 'NOT_FOUND', message: '페이지를 찾을 수 없습니다.' });
+  json(response, 404, { code: 'NOT_FOUND', message: '페이지를 찾을 수 없습니다.' }, {}, headOnly);
 }
 
 export function createReturnServer({ qa = process.env.RETURN_QA === '1', databasePath } = {}) {
@@ -130,9 +137,10 @@ export function createReturnServer({ qa = process.env.RETURN_QA === '1', databas
 
       const pathname = new URL(request.url, 'http://127.0.0.1').pathname;
       const method = request.method;
+      const headOnly = method === 'HEAD';
 
-      if (method === 'GET' && pathname === '/api/returns') {
-        json(response, 200, { records: storage.list() }, { 'X-Workspace-Id': storage.workspaceId });
+      if ((method === 'GET' || headOnly) && pathname === '/api/returns') {
+        json(response, 200, { records: storage.list() }, { 'X-Workspace-Id': storage.workspaceId }, headOnly);
         return;
       }
 
@@ -141,8 +149,8 @@ export function createReturnServer({ qa = process.env.RETURN_QA === '1', databas
         const record = storage.get(recordMatch[1]);
         if (!record) throw new HttpError(404, 'NOT_FOUND', '반품 건을 찾을 수 없습니다.');
 
-        if (method === 'GET') {
-          json(response, 200, { record }, { ETag: versionTag(record, storage.workspaceId), 'X-Workspace-Id': storage.workspaceId });
+        if (method === 'GET' || headOnly) {
+          json(response, 200, { record }, { ETag: versionTag(record, storage.workspaceId), 'X-Workspace-Id': storage.workspaceId }, headOnly);
           return;
         }
       }
@@ -242,8 +250,8 @@ export function createReturnServer({ qa = process.env.RETURN_QA === '1', databas
       if (pathname === '/api' || pathname.startsWith('/api/') || pathname === '/__qa' || pathname.startsWith('/__qa/')) {
         throw new HttpError(404, 'NOT_FOUND', 'API 경로를 찾을 수 없습니다.');
       }
-      if (method !== 'GET') throw new HttpError(405, 'METHOD_NOT_ALLOWED', '허용되지 않은 요청입니다.');
-      await serveStatic(pathname, response);
+      if (method !== 'GET' && !headOnly) throw new HttpError(405, 'METHOD_NOT_ALLOWED', '허용되지 않은 요청입니다.');
+      await serveStatic(pathname, response, headOnly);
     } catch (error) {
       if (response.headersSent) {
         response.destroy(error);
