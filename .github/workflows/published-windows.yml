@@ -1,19 +1,21 @@
 name: Check published packages on Windows
 
 on:
+  schedule:
+    - cron: '0 4 * * 1'
   workflow_dispatch:
     inputs:
       returns_version:
-        description: Published Return Review Console version
-        required: true
+        description: Published Return Review Console version (leave blank for npm latest)
+        required: false
         type: string
       flow_version:
-        description: Published Flow QA version
-        required: true
+        description: Published Flow QA version (leave blank for npm latest)
+        required: false
         type: string
       error_version:
-        description: Published Error to Test version
-        required: true
+        description: Published Error to Test version (leave blank for npm latest)
+        required: false
         type: string
 
 permissions:
@@ -33,6 +35,8 @@ jobs:
             node: '24.22.3'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: ${{ matrix.node }}
@@ -44,15 +48,35 @@ jobs:
           FLOW_VERSION: ${{ inputs.flow_version }}
           ERROR_VERSION: ${{ inputs.error_version }}
         run: |
-          foreach ($version in @($env:RETURNS_VERSION, $env:FLOW_VERSION, $env:ERROR_VERSION)) {
-            if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'An exact stable version is required.' }
+          function Resolve-PackageVersion {
+            param(
+              [Parameter(Mandatory = $true)][string]$PackageName,
+              [AllowNull()][AllowEmptyString()][string]$Requested
+            )
+            $version = if ([string]::IsNullOrWhiteSpace($Requested)) { '' } else { $Requested.Trim() }
+            if ([string]::IsNullOrWhiteSpace($version)) {
+              $version = (npm.cmd view $PackageName dist-tags.latest --registry=https://registry.npmjs.org/ --loglevel=error | Out-String).Trim()
+              if ($LASTEXITCODE -ne 0) {
+                throw "Failed to resolve npm latest version for $PackageName."
+              }
+            }
+            if ($version -notmatch '^\d+\.\d+\.\d+$') {
+              throw "An exact stable version is required for ${PackageName} (got '$version')."
+            }
+            return $version
           }
+
+          $returnsVersion = Resolve-PackageVersion '@ihyeon/return-review-console' $env:RETURNS_VERSION
+          $flowVersion = Resolve-PackageVersion '@ihyeon/flow-qa' $env:FLOW_VERSION
+          $errorVersion = Resolve-PackageVersion '@ihyeon/error-to-test' $env:ERROR_VERSION
+          Write-Host "Resolved versions: return-review-console=$returnsVersion flow-qa=$flowVersion error-to-test=$errorVersion"
+
           $consumer = Join-Path $env:RUNNER_TEMP '공개 패키지'
           New-Item -ItemType Directory -Path $consumer | Out-Null
           if ($env:MODE -eq 'return') {
-            $specs = @("@ihyeon/return-review-console@$env:RETURNS_VERSION")
+            $specs = @("@ihyeon/return-review-console@$returnsVersion")
           } else {
-            $specs = @("@ihyeon/flow-qa@$env:FLOW_VERSION", "@ihyeon/error-to-test@$env:ERROR_VERSION")
+            $specs = @("@ihyeon/flow-qa@$flowVersion", "@ihyeon/error-to-test@$errorVersion")
           }
           npm.cmd install --prefix $consumer --registry=https://registry.npmjs.org/ --no-audit --no-fund @specs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -1,7 +1,17 @@
 {
   "name": "@ihyeon/return-review-console",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "description": "A local return review console with durable approval history",
+  "keywords": [
+    "return-review",
+    "returns",
+    "admin-console",
+    "sqlite",
+    "local-first",
+    "cli",
+    "qa",
+    "korean"
+  ],
   "homepage": "https://www.npmjs.com/package/@ihyeon/return-review-console",
   "repository": {
     "type": "git",
@@ -9,6 +19,7 @@
   },
   "license": "MIT",
   "type": "module",
+  "sideEffects": false,
   "main": "./server/index.mjs",
   "types": "./server/index.d.ts",
   "exports": {
