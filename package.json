@@ -80,7 +80,7 @@
     "@ihyeon/browser-error-log": "0.2.18",
     "lucide-react": "1.75.0",
     "react": "19.3.0",
-    "react-dom": "19.3.0",
+    "react-dom": "19.3.1",
     "@ihyeon/error-to-test": "0.4.7",
     "@ihyeon/flow-qa": "0.9.9",
     "@types/react": "19.3.0",
