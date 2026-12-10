@@ -78,7 +78,7 @@
   "devDependencies": {
     "@hyeonse/design-system": "https://design-system.hyeonse.dev/releases/hyeonse-design-system-0.5.0.tgz",
     "@ihyeon/browser-error-log": "0.2.18",
-    "lucide-react": "1.75.0",
+    "lucide-react": "1.88.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "@ihyeon/error-to-test": "0.4.7",
