@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -144,14 +144,49 @@ test('CLI fails fast with a localized message on Node versions below 22.13.0 wit
   );
 });
 
-test('package exports expose createReturnServer via ESM and Node >=22.13 require()', async () => {
+test('package exports expose all subpaths via ESM and CJS with matching declarations', async () => {
   const esm = await import('@ihyeon/return-review-console');
   assert.equal(typeof esm.createReturnServer, 'function');
 
   const deep = await import('@ihyeon/return-review-console/server/index.mjs');
   assert.equal(deep.createReturnServer, esm.createReturnServer);
 
+  const esmStorage = await import('@ihyeon/return-review-console/server/storage.mjs');
+  assert.equal(typeof esmStorage.openReturnStorage, 'function');
+  assert.equal(typeof esmStorage.StorageError, 'function');
+
+  const esmBackup = await import('@ihyeon/return-review-console/server/backup.mjs');
+  assert.equal(typeof esmBackup.backupDatabase, 'function');
+  assert.equal(typeof esmBackup.restoreDatabase, 'function');
+  assert.equal(typeof esmBackup.BackupError, 'function');
+
+  const esmFixtures = (await import('@ihyeon/return-review-console/shared/fixtures.json', { with: { type: 'json' } })).default;
+  assert.ok(Array.isArray(esmFixtures) && esmFixtures.length > 0);
+
   const require = createRequire(join(rootDir, 'package.json'));
   const cjs = require('@ihyeon/return-review-console');
-  assert.equal(typeof cjs.createReturnServer, 'function');
+  assert.equal(cjs.createReturnServer, esm.createReturnServer);
+
+  const cjsDeep = require('@ihyeon/return-review-console/server/index.mjs');
+  assert.equal(cjsDeep.createReturnServer, esm.createReturnServer);
+
+  const cjsStorage = require('@ihyeon/return-review-console/server/storage.mjs');
+  assert.equal(cjsStorage.openReturnStorage, esmStorage.openReturnStorage);
+  assert.equal(cjsStorage.StorageError, esmStorage.StorageError);
+
+  const cjsBackup = require('@ihyeon/return-review-console/server/backup.mjs');
+  assert.equal(cjsBackup.backupDatabase, esmBackup.backupDatabase);
+  assert.equal(cjsBackup.restoreDatabase, esmBackup.restoreDatabase);
+  assert.equal(cjsBackup.BackupError, esmBackup.BackupError);
+
+  const cjsFixtures = require('@ihyeon/return-review-console/shared/fixtures.json');
+  assert.deepEqual(cjsFixtures, esmFixtures);
+
+  for (const name of ['index', 'storage', 'backup']) {
+    const [esmTypes, cjsTypes] = await Promise.all([
+      readFile(join(rootDir, 'server', `${name}.d.ts`), 'utf8'),
+      readFile(join(rootDir, 'server', `${name}.d.cts`), 'utf8'),
+    ]);
+    assert.equal(cjsTypes, esmTypes, `server/${name}.d.cts must match server/${name}.d.ts`);
+  }
 });
