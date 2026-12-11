@@ -125,7 +125,7 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "@ihyeon/error-to-test": "0.4.7",
-    "@ihyeon/flow-qa": "0.9.9",
+    "@ihyeon/flow-qa": "0.13.0",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "playwright": "1.63.0",
