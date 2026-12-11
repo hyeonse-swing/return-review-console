@@ -1,6 +1,6 @@
 {
   "name": "@ihyeon/return-review-console",
-  "version": "0.4.5",
+  "version": "0.4.6",
   "description": "A local return review console with durable approval history",
   "keywords": [
     "return-review",
@@ -20,24 +20,61 @@
   "license": "MIT",
   "type": "module",
   "sideEffects": false,
-  "main": "./server/index.mjs",
+  "main": "./server/index.cjs",
   "types": "./server/index.d.ts",
+  "typesVersions": {
+    "*": {
+      "server/index.mjs": [
+        "./server/index.d.ts"
+      ],
+      "server/storage.mjs": [
+        "./server/storage.d.ts"
+      ],
+      "server/backup.mjs": [
+        "./server/backup.d.ts"
+      ]
+    }
+  },
   "exports": {
     ".": {
-      "types": "./server/index.d.ts",
-      "default": "./server/index.mjs"
+      "import": {
+        "types": "./server/index.d.ts",
+        "default": "./server/index.mjs"
+      },
+      "require": {
+        "types": "./server/index.d.cts",
+        "default": "./server/index.cjs"
+      }
     },
     "./server/index.mjs": {
-      "types": "./server/index.d.ts",
-      "default": "./server/index.mjs"
+      "import": {
+        "types": "./server/index.d.ts",
+        "default": "./server/index.mjs"
+      },
+      "require": {
+        "types": "./server/index.d.cts",
+        "default": "./server/index.cjs"
+      }
     },
     "./server/storage.mjs": {
-      "types": "./server/storage.d.ts",
-      "default": "./server/storage.mjs"
+      "import": {
+        "types": "./server/storage.d.ts",
+        "default": "./server/storage.mjs"
+      },
+      "require": {
+        "types": "./server/storage.d.cts",
+        "default": "./server/storage.cjs"
+      }
     },
     "./server/backup.mjs": {
-      "types": "./server/backup.d.ts",
-      "default": "./server/backup.mjs"
+      "import": {
+        "types": "./server/backup.d.ts",
+        "default": "./server/backup.mjs"
+      },
+      "require": {
+        "types": "./server/backup.d.cts",
+        "default": "./server/backup.cjs"
+      }
     },
     "./shared/fixtures.json": "./shared/fixtures.json",
     "./package.json": "./package.json"
@@ -51,11 +88,17 @@
   "files": [
     "bin/return-review-console.mjs",
     "server/index.mjs",
+    "server/index.cjs",
     "server/index.d.ts",
+    "server/index.d.cts",
     "server/storage.mjs",
+    "server/storage.cjs",
     "server/storage.d.ts",
+    "server/storage.d.cts",
     "server/backup.mjs",
+    "server/backup.cjs",
     "server/backup.d.ts",
+    "server/backup.d.cts",
     "shared/fixtures.json",
     "dist/",
     "README.md"

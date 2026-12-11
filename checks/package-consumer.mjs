@@ -428,20 +428,45 @@ async function main() {
     assert.match(englishHelp, /--lang ko\|en/);
     const version = await runCli(bin, ['--version'], installDir);
     assert.equal(version, metadata.version);
-    assert.ok(metadata.exports?.['.']?.default, 'package must define exports["."]');
-    assert.ok(metadata.exports?.['.']?.types, 'package must define exports["."].types');
-    assert.ok((await stat(join(packageDir, 'server', 'index.d.ts'))).isFile(), 'bundled TypeScript declarations must exist');
+    assert.ok(metadata.exports?.['.']?.import?.default, 'package must define exports["."].import.default');
+    assert.ok(metadata.exports?.['.']?.import?.types, 'package must define exports["."].import.types');
+    assert.ok(metadata.exports?.['.']?.require?.default, 'package must define exports["."].require.default');
+    assert.ok(metadata.exports?.['.']?.require?.types, 'package must define exports["."].require.types');
+    for (const declaration of [
+      'index.d.ts',
+      'index.d.cts',
+      'storage.d.ts',
+      'storage.d.cts',
+      'backup.d.ts',
+      'backup.d.cts',
+    ]) {
+      assert.ok((await stat(join(packageDir, 'server', declaration))).isFile(), `bundled TypeScript declaration ${declaration} must exist`);
+    }
     await runFile(process.execPath, [
       '--input-type=module',
       '-e',
       `import { createReturnServer } from '${packageName}';
        import { createReturnServer as deepCreate } from '${packageName}/server/index.mjs';
-       if (typeof createReturnServer !== 'function' || createReturnServer !== deepCreate) process.exit(1);`,
+       import { openReturnStorage, StorageError } from '${packageName}/server/storage.mjs';
+       import { backupDatabase, restoreDatabase, BackupError } from '${packageName}/server/backup.mjs';
+       import fixtures from '${packageName}/shared/fixtures.json' with { type: 'json' };
+       if (typeof createReturnServer !== 'function' || createReturnServer !== deepCreate) process.exit(1);
+       if (typeof openReturnStorage !== 'function' || typeof StorageError !== 'function') process.exit(1);
+       if (typeof backupDatabase !== 'function' || typeof restoreDatabase !== 'function' || typeof BackupError !== 'function') process.exit(1);
+       if (!Array.isArray(fixtures) || fixtures.length === 0) process.exit(1);`,
     ], { cwd: installDir, timeout: 15_000 });
     await runFile(process.execPath, [
+      '--input-type=commonjs',
       '-e',
       `const { createReturnServer } = require('${packageName}');
-       if (typeof createReturnServer !== 'function') process.exit(1);`,
+       const { createReturnServer: deepCreate } = require('${packageName}/server/index.mjs');
+       const { openReturnStorage, StorageError } = require('${packageName}/server/storage.mjs');
+       const { backupDatabase, restoreDatabase, BackupError } = require('${packageName}/server/backup.mjs');
+       const fixtures = require('${packageName}/shared/fixtures.json');
+       if (typeof createReturnServer !== 'function' || createReturnServer !== deepCreate) process.exit(1);
+       if (typeof openReturnStorage !== 'function' || typeof StorageError !== 'function') process.exit(1);
+       if (typeof backupDatabase !== 'function' || typeof restoreDatabase !== 'function' || typeof BackupError !== 'function') process.exit(1);
+       if (!Array.isArray(fixtures) || fixtures.length === 0) process.exit(1);`,
     ], { cwd: installDir, timeout: 15_000 });
     evidence.package = { name: metadata.name, version: metadata.version, license: metadata.license, homepage: metadata.homepage, bin: binName };
     evidence.checks.bundledLicenseAndGuides = true;

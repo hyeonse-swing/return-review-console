@@ -42,6 +42,56 @@ jobs:
           npm run test:package -- "$tarball" output/package-ci
           node -e "const evidence = require('./output/package-ci/evidence.json'); if (evidence.status !== 'passed' || evidence.browserCounts.passed !== 3) process.exit(1)"
           sha256sum "$tarball" > output/release/SHA256SUMS
+      - name: Verify package compatibility (publint, attw, pnpm)
+        run: |
+          set -euo pipefail
+          version="$(node -p "JSON.parse(require('node:fs').readFileSync('package.json', 'utf8')).version")"
+          tarball="$PWD/output/release/ihyeon-return-review-console-${version}.tgz"
+          test -f "$tarball"
+
+          audit_dir="$RUNNER_TEMP/package-compat-audit"
+          rm -rf "$audit_dir"
+          mkdir -p "$audit_dir"
+          printf '{"private":true}\n' > "$audit_dir/package.json"
+          npm --prefix "$audit_dir" install --no-save --no-audit --no-fund publint @arethetypeswrong/cli pnpm@10
+
+          "$audit_dir/node_modules/.bin/publint" --strict "$tarball"
+          "$audit_dir/node_modules/.bin/attw" "$tarball"
+
+          pnpm_dir="$RUNNER_TEMP/pnpm-consumer"
+          rm -rf "$pnpm_dir"
+          mkdir -p "$pnpm_dir"
+          printf '{"name":"pnpm-consumer","private":true}\n' > "$pnpm_dir/package.json"
+          printf 'node-linker=isolated\nshamefully-hoist=false\nhoist=false\n' > "$pnpm_dir/.npmrc"
+          "$audit_dir/node_modules/.bin/pnpm" --dir "$pnpm_dir" add --ignore-scripts "$tarball"
+
+          (
+            cd "$pnpm_dir"
+            node --input-type=module -e "
+              import { createReturnServer } from '@ihyeon/return-review-console';
+              import { createReturnServer as deepCreate } from '@ihyeon/return-review-console/server/index.mjs';
+              import { openReturnStorage, StorageError } from '@ihyeon/return-review-console/server/storage.mjs';
+              import { backupDatabase, restoreDatabase, BackupError } from '@ihyeon/return-review-console/server/backup.mjs';
+              import fixtures from '@ihyeon/return-review-console/shared/fixtures.json' with { type: 'json' };
+              if (typeof createReturnServer !== 'function' || createReturnServer !== deepCreate) process.exit(1);
+              if (typeof openReturnStorage !== 'function' || typeof StorageError !== 'function') process.exit(1);
+              if (typeof backupDatabase !== 'function' || typeof restoreDatabase !== 'function' || typeof BackupError !== 'function') process.exit(1);
+              if (!Array.isArray(fixtures) || fixtures.length === 0) process.exit(1);
+            "
+            node --input-type=commonjs -e "
+              const { createReturnServer } = require('@ihyeon/return-review-console');
+              const { createReturnServer: deepCreate } = require('@ihyeon/return-review-console/server/index.mjs');
+              const { openReturnStorage, StorageError } = require('@ihyeon/return-review-console/server/storage.mjs');
+              const { backupDatabase, restoreDatabase, BackupError } = require('@ihyeon/return-review-console/server/backup.mjs');
+              const fixtures = require('@ihyeon/return-review-console/shared/fixtures.json');
+              if (typeof createReturnServer !== 'function' || createReturnServer !== deepCreate) process.exit(1);
+              if (typeof openReturnStorage !== 'function' || typeof StorageError !== 'function') process.exit(1);
+              if (typeof backupDatabase !== 'function' || typeof restoreDatabase !== 'function' || typeof BackupError !== 'function') process.exit(1);
+              if (!Array.isArray(fixtures) || fixtures.length === 0) process.exit(1);
+            "
+            ./node_modules/.bin/return-review-console --help >/dev/null
+            test "$(./node_modules/.bin/return-review-console --version)" = "$version"
+          )
       - name: Keep QA evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
