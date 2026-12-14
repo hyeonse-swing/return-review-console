@@ -30,6 +30,15 @@ jobs:
           npx --no-install flow-qa browser install --with-deps
           npx --no-install playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser
+      - name: Audit WCAG 2.0 A/AA accessibility (axe-core)
+        run: |
+          set -euo pipefail
+          a11y_dir="$RUNNER_TEMP/a11y-tools"
+          rm -rf "$a11y_dir"
+          mkdir -p "$a11y_dir"
+          printf '{"private":true}\n' > "$a11y_dir/package.json"
+          npm --prefix "$a11y_dir" install --no-save --no-audit --no-fund axe-core
+          AXE_CORE_PATH="$a11y_dir/node_modules/axe-core/axe.min.js" node checks/a11y.mjs
       - run: npm run qa:pr
       - name: Pack and check the release artifact
         run: |
