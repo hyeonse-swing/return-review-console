@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -28,6 +28,26 @@ function cloneFixture(id) {
   const match = fixtures.find(record => record.id === id);
   assert.ok(match, `Missing fixture ${id}`);
   return structuredClone(match);
+}
+
+async function assertColdBackup(root, source, request, approvedRecord, legacyEtag) {
+  const original = await readFile(source);
+  const snapshot = join(root, 'legacy-snapshot.sqlite');
+  const restoreDir = join(root, 'restored-legacy');
+  await backupDatabase(source, snapshot);
+  await restoreDatabase(snapshot, restoreDir, 'console.sqlite');
+  assert.deepEqual(await readFile(source), original);
+
+  const storage = openReturnStorage({ databasePath: join(restoreDir, 'console.sqlite'), fixtures });
+  try {
+    assert.deepEqual(storage.get(request.id), approvedRecord);
+    const retry = storage.approve(request);
+    assert.equal(retry.kind, 'replay');
+    assert.deepEqual(retry.record, approvedRecord);
+    assert.equal(retry.etag, legacyEtag);
+  } finally {
+    storage.close();
+  }
 }
 
 test('migrates 0.1.x SQLite database (no command column, no workspace_metadata) without data loss', async () => {
@@ -78,6 +98,10 @@ test('migrates 0.1.x SQLite database (no command column, no workspace_metadata) 
     } finally {
       legacyDb.close();
     }
+
+    await assertColdBackup(root, dbPath, {
+      id: approvedRecord.id, ifMatch: '"1"', reviewer: '민서', memo: '포장 상태 양호', key: approveKey,
+    }, approvedRecord, '"2"');
 
     let workspaceId;
     const storage = openReturnStorage({ databasePath: dbPath, fixtures });
@@ -283,6 +307,10 @@ test('migrates 0.2.x SQLite database (with command column, without workspace_met
     } finally {
       legacyDb.close();
     }
+
+    await assertColdBackup(root, dbPath, {
+      id: approvedRecord.id, ifMatch: '"1"', reviewer: '민서', memo: '기본 검수 통과', key: approveKey,
+    }, approvedRecord, '"2"');
 
     const storage = openReturnStorage({ databasePath: dbPath, fixtures });
     try {

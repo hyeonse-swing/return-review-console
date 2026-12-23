@@ -65,6 +65,8 @@ test('restore rejects unreadable records and invalid receipts in structurally in
   for (const [kind, mutation] of [
     ['record', "UPDATE return_records SET payload = '{' WHERE id = 'RET-2418'"],
     ['receipt', "UPDATE approval_receipts SET response_json = '{}'"],
+    ['metadata', "DELETE FROM workspace_metadata WHERE key = 'generation'"],
+    ['schema', 'DROP TABLE workspace_metadata; ALTER TABLE approval_receipts DROP COLUMN reviewer'],
   ]) {
     const source = join(root, kind);
     const restored = join(root, kind + '-restored');
@@ -86,5 +88,50 @@ test('restore rejects unreadable records and invalid receipts in structurally in
     await assert.rejects(run('restore', '--from', file, '--data-dir', restored), /not a valid/);
     await assert.rejects(access(restored), { code: 'ENOENT' });
     assert.deepEqual(await readFile(file), before);
+  }
+});
+
+test('backup and restore require the primary keys used by storage', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'return-invalid-primary-keys-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (const [kind, table, replacement] of [
+    ['legacy records without key', 'return_records', `
+      DROP TABLE workspace_metadata;
+      CREATE TABLE return_records AS SELECT * FROM original_data;
+    `],
+    ['receipts without key', 'approval_receipts', 'CREATE TABLE approval_receipts AS SELECT * FROM original_data;'],
+    ['metadata without key', 'workspace_metadata', 'CREATE TABLE workspace_metadata AS SELECT * FROM original_data;'],
+    ['composite record key', 'return_records', `
+      CREATE TABLE return_records (
+        id TEXT NOT NULL,
+        ordinal INTEGER NOT NULL,
+        payload TEXT NOT NULL,
+        PRIMARY KEY (id, ordinal)
+      );
+      INSERT INTO return_records SELECT * FROM original_data;
+    `],
+  ]) {
+    await t.test(kind, async () => {
+      const source = join(root, kind);
+      const file = join(source, databaseFile);
+      const backup = join(root, kind + '.sqlite');
+      const restored = join(root, kind + '-restored');
+      await mkdir(source);
+      const storage = openReturnStorage({ databasePath: file, fixtures });
+      storage.close();
+
+      const db = new DatabaseSync(file);
+      try {
+        db.exec(`ALTER TABLE ${table} RENAME TO original_data; ${replacement} DROP TABLE original_data;`);
+        assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+      } finally { db.close(); }
+
+      const before = await readFile(file);
+      await assert.rejects(run('backup', '--data-dir', source, '--out', backup), /not a valid/);
+      await assert.rejects(run('restore', '--from', file, '--data-dir', restored), /not a valid/);
+      await assert.rejects(access(backup), { code: 'ENOENT' });
+      await assert.rejects(access(restored), { code: 'ENOENT' });
+      assert.deepEqual(await readFile(file), before);
+    });
   }
 });

@@ -20,10 +20,38 @@ function isSavedRecord(record, id) {
       (event.memo === undefined || typeof event.memo === 'string'));
 }
 
+function validateSchema(database) {
+  const objects = database.prepare(`
+    SELECT name, type FROM sqlite_schema
+    WHERE name IN ('return_records', 'approval_receipts', 'workspace_metadata')
+  `).all();
+  const typeOf = name => objects.find(object => object.name === name)?.type;
+  const primaryKeyColumns = database.prepare('SELECT name FROM pragma_table_info(?) WHERE pk > 0');
+  const hasPrimaryKey = (table, column) => {
+    const key = primaryKeyColumns.all(table);
+    return key.length === 1 && key[0].name === column;
+  };
+  if (typeOf('return_records') !== 'table' || !hasPrimaryKey('return_records', 'id') ||
+      typeOf('approval_receipts') !== 'table' || !hasPrimaryKey('approval_receipts', 'idempotency_key')) {
+    throw new Error('Invalid Return Desk database');
+  }
+  database.prepare('SELECT id, ordinal, payload FROM return_records LIMIT 0');
+  database.prepare(`
+    SELECT idempotency_key, record_id, if_match, reviewer, memo, response_json, etag FROM approval_receipts LIMIT 0
+  `);
+  // Older releases have the records and receipts tables without a workspace generation.
+  const metadata = typeOf('workspace_metadata');
+  if (metadata !== undefined && (metadata !== 'table' || !hasPrimaryKey('workspace_metadata', 'key') ||
+      typeof database.prepare("SELECT value FROM workspace_metadata WHERE key = 'generation'").get()?.value !== 'string')) {
+    throw new Error('Invalid Return Desk workspace metadata');
+  }
+}
+
 function validateSnapshot(file) {
   const database = new DatabaseSync(file, { readOnly: true });
   try {
     database.exec('PRAGMA trusted_schema = OFF');
+    validateSchema(database);
     for (const row of database.prepare('SELECT id, payload FROM return_records').iterate()) {
       if (!isSavedRecord(JSON.parse(row.payload), row.id)) throw new Error('Invalid return record');
     }
@@ -44,12 +72,10 @@ export async function backupDatabase(source, destination) {
     database = new DatabaseSync(source, { readOnly: true });
     database.exec('PRAGMA trusted_schema = OFF; PRAGMA busy_timeout = 5000');
     const integrity = database.prepare('PRAGMA integrity_check(1)').get();
-    if (integrity.integrity_check !== 'ok' ||
-        typeof database.prepare("SELECT value FROM workspace_metadata WHERE key = 'generation'").get()?.value !== 'string') {
+    if (integrity.integrity_check !== 'ok') {
       throw new Error('Invalid Return Desk database');
     }
-    database.prepare('SELECT id, ordinal, payload FROM return_records LIMIT 0');
-    database.prepare('SELECT idempotency_key, response_json, etag FROM approval_receipts LIMIT 0');
+    validateSchema(database);
   } catch (error) {
     database?.close();
     throw new BackupError('invalidSource', error);

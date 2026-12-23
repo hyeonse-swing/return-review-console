@@ -51,7 +51,7 @@ npx --yes @ihyeon/return-review-console@latest backup --data-dir ./return-review
 npx --yes @ihyeon/return-review-console@latest restore --from ./return-review-backup.sqlite --data-dir ./restored-review-data --lang en
 ```
 
-The backup includes saved decisions and the receipts used to answer a retried request. It leaves the source database in place. Use a new backup filename and a new directory for each restore. Start the console with `--data-dir ./restored-review-data` to open the restored history.
+The backup includes saved decisions and the receipts used to answer a retried request. To back up a legacy SQLite workspace before upgrading, run the backup command before starting the new console. Use a new backup filename and a new directory for each restore. Start the console with `--data-dir ./restored-review-data` to open and, when needed, migrate the restored copy.
 
 ### Hold and reinspect
 

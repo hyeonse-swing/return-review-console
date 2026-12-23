@@ -51,7 +51,7 @@ npx --yes @ihyeon/return-review-console@latest backup --data-dir ./return-review
 npx --yes @ihyeon/return-review-console@latest restore --from ./return-review-backup.sqlite --data-dir ./restored-review-data
 ```
 
-백업에는 저장한 결정과 같은 요청의 결과를 재확인하는 데 쓰이는 영수증이 포함됩니다. 원본은 그대로 남습니다. 복원한 기록을 열려면 콘솔을 `--data-dir ./restored-review-data`로 실행하세요.
+백업에는 저장한 결정과 같은 요청의 결과를 재확인하는 데 쓰이는 영수증이 포함됩니다. 구버전 SQLite 작업 공간을 업데이트 전에 백업하려면 새 콘솔을 시작하기 전에 백업 명령을 실행하세요. 콘솔을 `--data-dir ./restored-review-data`로 실행하면 복원한 기록이 열리고, 필요한 경우 복원본이 새 형식으로 갱신됩니다.
 
 ### 보류와 재검수
 
