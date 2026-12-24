@@ -1,6 +1,6 @@
 {
   "name": "@ihyeon/return-review-console",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "description": "A local return review console with durable approval history",
   "keywords": [
     "return-review",
@@ -100,6 +100,7 @@
     "server/backup.d.ts",
     "server/backup.d.cts",
     "shared/fixtures.json",
+    "shared/privacy.mjs",
     "dist/",
     "README.md"
   ],

@@ -1,4 +1,4 @@
-import { init } from '@ihyeon/browser-error-log';
+import { privateMemo } from '../shared/privacy.mjs';
 import { Badge, Button } from '@hyeonse/design-system/primitives';
 import { DataTable } from '@hyeonse/design-system/display';
 import { Textarea } from '@hyeonse/design-system/fields';
@@ -14,17 +14,6 @@ import type { Language } from './i18n';
 import '@hyeonse/design-system/tokens.css';
 import '@hyeonse/design-system/components.css';
 import './style.css';
-
-if (!isWebDemo) {
-  init({
-    project: 'return-review-console',
-    endpoint: '/api/client-errors',
-    preset: 'minimal',
-    captureNetwork: true,
-    shouldCaptureHttp: status => status >= 500,
-    flushIntervalMs: 150,
-  });
-}
 
 const demoChannel = isWebDemo && typeof BroadcastChannel !== 'undefined'
   ? new BroadcastChannel('return-review:demo')
@@ -96,8 +85,13 @@ function writeHeldPreferences(workspaceId: string | null, reviewer: Reviewer, pr
 function reviewDraft(id: string, reviewer: Reviewer, workspaceId: string, value?: string, command: ReviewCommand = 'approve'): string {
   const key = `return-review:draft:${workspaceId}:${id}:${reviewer}:${command}`;
   try {
-    if (value === undefined) return sessionStorage.getItem(key) ?? '';
-    if (value) sessionStorage.setItem(key, value);
+    if (value === undefined) {
+      const saved = sessionStorage.getItem(key) ?? '';
+      if (!privateMemo(saved)) return saved;
+      sessionStorage.removeItem(key);
+      return '';
+    }
+    if (value && !privateMemo(value)) sessionStorage.setItem(key, value);
     else sessionStorage.removeItem(key);
   } catch { /* The in-memory draft still works when session storage is unavailable. */ }
   return value ?? '';
@@ -114,7 +108,7 @@ function readPendingApproval(id: string, reviewer: Reviewer, workspaceId: string
     const operation: Partial<PendingApproval> | null = JSON.parse(value);
     if (typeof operation?.key === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(operation.key)
         && typeof operation.etag === 'string' && /^"(?:[a-f0-9-]{36}:)?[1-9]\d*"$/.test(operation.etag)
-        && typeof operation.memo === 'string' && operation.memo.length <= 500
+        && typeof operation.memo === 'string' && operation.memo.length <= 500 && !privateMemo(operation.memo)
         && operation.workspaceId === workspaceId) {
       return { key: operation.key, etag: operation.etag, memo: operation.memo, workspaceId };
     }
@@ -230,8 +224,8 @@ function HistoryCopy({ record, language }: { record: ReturnRecord; language: Lan
     `${t.reviewStatus}: ${t[record.status]}`,
     `${t.history}:`,
     ...record.events.map(event => {
-      const heading = `${event.at} · ${displayFixture(event.label, language)} · ${displayName(event.actor, language)}`;
-      const memo = event.memo ? `\n${displayMemo(event.id, event.memo, language)}` : '';
+      const heading = `${event.at} · ${displayFixture(event.label, language)} · ${privateMemo(event.actor) ? t.privateNote : displayName(event.actor, language)}`;
+      const memo = event.memo ? `\n${privateMemo(event.memo) ? t.privateNote : displayMemo(event.id, event.memo, language)}` : '';
       return `${heading}${memo}`;
     }),
   ];
@@ -290,7 +284,7 @@ function Approval({ current, reviewer, language, onUpdate }: {
   }
 
   async function confirm() {
-    if (submitting.current || !canConfirm) return;
+    if (privateMemo(memo) || submitting.current || !canConfirm) return;
     submitting.current = true;
     setBusy(true);
     setMessage(null);
@@ -338,7 +332,7 @@ function Approval({ current, reviewer, language, onUpdate }: {
         trigger={<Button className="approve-button" size="lg" hidden={!canConfirm} disabled={!canConfirm}>{uncertain ? t.verifyApproval : t.approveReturn} <ArrowRight size={17} /></Button>}
         footer={<>
           <Button variant="secondary" onClick={() => changeOpen(false)} disabled={busy}>{conflicted ? t.closeAndHistory : uncertain ? t.later : t.cancel}</Button>
-          {!conflicted && <Button type="submit" form="approval-form" loading={busy} loadingLabel={t.approving}>{uncertain ? t.retrySameRequest : t.confirmApproval}</Button>}
+          {!conflicted && <Button type="submit" form="approval-form" disabled={privateMemo(memo)} loading={busy} loadingLabel={t.approving}>{uncertain ? t.retrySameRequest : t.confirmApproval}</Button>}
         </>}>
         <form id="approval-form" className="approval-form" onSubmit={event => { event.preventDefault(); void confirm(); }}>
           <p className="reviewer-line"><UserRound size={16} aria-hidden="true" />{t.reviewerApproval(displayName(reviewer, language))}</p>
@@ -349,7 +343,7 @@ function Approval({ current, reviewer, language, onUpdate }: {
           {conflicted && <p className="notice" role="alert" ref={dialogNotice} tabIndex={-1}>
             <CircleAlert size={18} aria-hidden="true" />{conflictCopy}{t.conflictFollowup}
           </p>}
-          <Textarea label={t.memo} hint={conflicted ? undefined : t.memoHint} rows={4} maxLength={500}
+          <Textarea label={t.memo} hint={privateMemo(memo) ? t.privateNote : conflicted ? undefined : t.memoHint} rows={4} maxLength={500}
             value={memo} readOnly={conflicted || busy || uncertain} onChange={event => setMemo(reviewDraft(record.id, reviewer, current.workspaceId, event.target.value))} />
         </form>
       </NativeDialog>
@@ -391,7 +385,7 @@ function ReviewDecision({ command, current, reviewer, language, onUpdate, status
   }, [message, uncertain, open]);
 
   async function confirm() {
-    if (submitting.current || (!allowed && !pendingOperation) || (required && !memo.trim() && !pendingOperation)) return;
+    if (privateMemo(memo) || submitting.current || (!allowed && !pendingOperation) || (required && !memo.trim() && !pendingOperation)) return;
     submitting.current = true;
     setBusy(true);
     setMessage(null);
@@ -444,7 +438,7 @@ function ReviewDecision({ command, current, reviewer, language, onUpdate, status
       footer={<>
         <Button variant="secondary" onClick={() => { setOpen(false); if (message === 'conflict' || message === 'workspace') setMessage(null); }} disabled={busy}>{message === 'conflict' || message === 'workspace' ? t.closeAndHistory : t.cancel}</Button>
         {message !== 'conflict' && message !== 'workspace' && <Button type="submit" form={`review-${command}-form`} loading={busy} loadingLabel={busyLabel}
-          disabled={!uncertain && required && !memo.trim()}>{uncertain ? t.retrySameRequest : confirmLabel}</Button>}
+          disabled={privateMemo(memo) || (!uncertain && required && !memo.trim())}>{uncertain ? t.retrySameRequest : confirmLabel}</Button>}
       </>}>
       <form id={`review-${command}-form`} className="approval-form" onSubmit={event => { event.preventDefault(); void confirm(); }}>
         <p className="reviewer-line"><UserRound size={16} aria-hidden="true" />{t.reviewerDecision(command, displayName(reviewer, language))}</p>
@@ -453,7 +447,7 @@ function ReviewDecision({ command, current, reviewer, language, onUpdate, status
         {(message === 'conflict' || message === 'workspace') && <p className="notice" role="alert" ref={notice} tabIndex={-1}><CircleAlert size={18} aria-hidden="true" />
           {message === 'workspace' ? t.workspaceChanged : record.events.at(-1)?.actor === reviewer ? t.conflictSame
             : reviewers.some(name => name === record.events.at(-1)?.actor) ? t.conflictOther : t.conflictChanged}{t.conflictFollowup}</p>}
-        <Textarea label={required ? t.decisionReason : t.memo} hint={hint} rows={4} maxLength={500}
+        <Textarea label={required ? t.decisionReason : t.memo} hint={privateMemo(memo) ? t.privateNote : hint} rows={4} maxLength={500}
           value={memo} readOnly={message === 'conflict' || message === 'workspace' || busy || uncertain}
           onChange={event => setMemo(reviewDraft(record.id, reviewer, current.workspaceId, event.target.value, command))} />
       </form>

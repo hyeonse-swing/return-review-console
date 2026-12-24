@@ -44,6 +44,7 @@ export interface TransitionOptions {
 }
 
 export type TransitionResult =
+  | { kind: 'privateInput' }
   | { kind: 'notFound' }
   | { kind: 'reusedKey' }
   | { kind: 'unavailable' }
@@ -55,6 +56,7 @@ export type TransitionResult =
 export type ApproveOptions = Omit<TransitionOptions, 'command'>;
 
 export type ApproveResult =
+  | { kind: 'privateInput' }
   | { kind: 'notFound' }
   | { kind: 'reusedKey' }
   | { kind: 'unavailable' }

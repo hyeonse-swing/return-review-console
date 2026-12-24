@@ -616,3 +616,21 @@ test('HEAD requests succeed for app entry and read-only return API routes', asyn
     assert.equal(unsupported.status, 405);
   });
 });
+
+test('no diagnostic collector by default and contact details never enter history', async () => {
+  await withServer(false, async url => {
+    const before = await getRecord(url);
+    const queue = await fetch(url + '/api/returns');
+    assert.equal(queue.headers.get('X-Local-QA'), null);
+    const disabled = await fetch(url + '/api/client-errors', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+    });
+    assert.equal(disabled.status, 404);
+    for (const memo of ['person@example.invalid', '010-' + '0000-0000', 'https://example.invalid/?private=1']) {
+      const rejected = await approve(url, 'RET-2418', before.etag, '민서', memo, randomUUID());
+      assert.equal(rejected.status, 400);
+      assert.doesNotMatch(await rejected.text(), /example.invalid|0000-0000/);
+    }
+    assert.deepEqual(await getRecord(url), before);
+  });
+});

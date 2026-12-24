@@ -122,3 +122,25 @@ test('failed receipt insertion rolls back assignment and permits the same reques
     }
   });
 });
+
+test('legacy private receipt replays without permitting a new private write', async () => {
+  await withDatabase(async path => {
+    const storage = openReturnStorage({ databasePath: path, fixtures });
+    const request = {
+      command: 'hold', id: 'RET-2418', ifMatch: '"' + storage.workspaceId + ':1"',
+      reviewer: '민서', memo: 'Sample note', key: randomUUID(),
+    };
+    try {
+      assert.equal(storage.transition(request).kind, 'committed');
+      const connection = new DatabaseSync(path);
+      try {
+        request.memo = 'contact@example.invalid';
+        connection.prepare('UPDATE approval_receipts SET memo = ? WHERE idempotency_key = ?').run(request.memo, request.key);
+      } finally { connection.close(); }
+      const before = storage.get(request.id);
+      assert.equal(storage.transition(request).kind, 'replay');
+      assert.equal(storage.transition({ ...request, key: randomUUID() }).kind, 'privateInput');
+      assert.deepEqual(storage.get(request.id), before);
+    } finally { storage.close(); }
+  });
+});

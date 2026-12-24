@@ -143,7 +143,7 @@ export function createReturnServer({ qa = process.env.RETURN_QA === '1', databas
       const headOnly = method === 'HEAD';
 
       if ((method === 'GET' || headOnly) && pathname === '/api/returns') {
-        json(response, 200, { records: storage.list() }, { 'X-Workspace-Id': storage.workspaceId }, headOnly);
+        json(response, 200, { records: storage.list() }, { 'X-Workspace-Id': storage.workspaceId, ...(qa ? { 'X-Local-QA': '1' } : {}) }, headOnly);
         return;
       }
 
@@ -195,6 +195,9 @@ export function createReturnServer({ qa = process.env.RETURN_QA === '1', databas
           return;
         }
         const result = storage.transition({ command, id: record.id, ifMatch, reviewer, memo, key, unavailable: approvalFault });
+        if (result.kind === 'privateInput') {
+          throw new HttpError(400, 'INVALID_REVIEW', '연락처와 인증 정보를 지워 주세요.');
+        }
         if (result.kind === 'reusedKey') {
           throw new HttpError(409, 'IDEMPOTENCY_KEY_REUSED', '같은 요청 ID로 다른 결정을 보낼 수 없습니다.');
         }
@@ -224,7 +227,7 @@ export function createReturnServer({ qa = process.env.RETURN_QA === '1', databas
         return;
       }
 
-      if (method === 'POST' && pathname === '/api/client-errors') {
+      if (qa && method === 'POST' && pathname === '/api/client-errors') {
         const batch = await readJson(request);
         if (!batch || typeof batch !== 'object' || Array.isArray(batch)) {
           throw new HttpError(400, 'INVALID_BATCH', '오류 배치가 필요합니다.');

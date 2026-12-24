@@ -1,3 +1,18 @@
+import { init } from '@ihyeon/browser-error-log';
+let collecting = false;
+function enableQaDiagnostics() {
+  if (collecting || isWebDemo) return;
+  collecting = true;
+  init({
+    project: 'return-review-console',
+    endpoint: '/api/client-errors',
+    preset: 'minimal',
+    captureNetwork: true,
+    shouldCaptureHttp: status => status >= 500,
+    flushIntervalMs: 150,
+  });
+}
+
 export interface ReturnRecord {
   id: string;
   item: string;
@@ -34,6 +49,7 @@ export async function loadQueue(signal: AbortSignal): Promise<{ records: ReturnR
   const response = await fetch('/api/returns', { signal });
   const workspaceId = response.headers.get('X-Workspace-Id');
   if (!response.ok || !workspaceId) throw new Error('Queue unavailable');
+  if (response.headers.get('X-Local-QA') === '1') enableQaDiagnostics();
   const { records } = await response.json() as { records: ReturnRecord[] };
   return { records, workspaceId };
 }

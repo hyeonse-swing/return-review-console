@@ -1,3 +1,4 @@
+import { privateMemo } from '../shared/privacy.mjs';
 import fixtures from '../shared/fixtures.json';
 import type { AssignmentCommand, ReturnDetail, ReturnRecord, ReviewCommand } from './api';
 
@@ -140,6 +141,7 @@ export async function demoReview(command: ReviewCommand | AssignmentCommand, det
       return { kind: 'approved', record: current, etag: etag(generation, current), workspaceId: generation };
     }
 
+    if (privateMemo(note) || privateMemo(name)) return { kind: 'failed' };
     const currentEtag = etag(generation, current);
     const allowed = command === 'approve' || command === 'hold'
       ? current.status === 'pending'

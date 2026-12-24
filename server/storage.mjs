@@ -1,3 +1,4 @@
+import { privateMemo } from '../shared/privacy.mjs';
 import { randomUUID } from 'node:crypto';
 import { isAbsolute } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -107,6 +108,11 @@ export function openReturnStorage({ databasePath, fixtures }) {
               }
               database.exec('COMMIT');
               return { kind: 'replay', record: JSON.parse(receipt.response_json), etag: receipt.etag };
+            }
+            // A matching receipt has already committed. Reject only new private writes.
+            if (privateMemo(memo) || privateMemo(reviewer)) {
+              database.exec('COMMIT');
+              return { kind: 'privateInput' };
             }
             if (unavailable) {
               database.exec('COMMIT');

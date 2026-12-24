@@ -88,3 +88,7 @@ The local API accepts `POST /api/returns/:id/assign` and `/unassign` with a JSON
 - **Not verified**: Node.js versions below `22.13.0` (unsupported), physical iOS/Android mobile browsers, and screen reader spoken output (accessibility checks cover accessible names, roles, and keyboard focus).
 
 The server binds to the local loopback interface. The package is released under the MIT license and includes notices for bundled dependencies.
+
+## Privacy and retention
+
+Use fictional notes. The app blocks recognized contact details and credentials in new notes. Drafts, receipts, exported history, backups and the demo database may contain other text. Reset the demo and remove unneeded local backups separately. Error collection is off by default. Explicit QA mode keeps up to 64 batches of local network failure diagnostics in memory until eviction or shutdown.
