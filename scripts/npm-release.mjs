@@ -72,6 +72,28 @@ export async function readRegistry(request = fetch) {
   return registry;
 }
 
+export function assertNoLocalHomePaths(metadata) {
+  const values = [metadata];
+  while (values.length > 0) {
+    const value = values.pop();
+    if (value && typeof value === 'object') {
+      for (const child of Object.values(value)) values.push(child);
+      continue;
+    }
+    if (typeof value !== 'string') continue;
+
+    let path = value.trim();
+    try { path = decodeURIComponent(path); } catch { /* check the original text */ }
+    path = path.replace(/^file:(?:\/\/localhost)?/i, '').replaceAll('\\', '/');
+    const isHomePath = /^(?:\/*[a-z]:)?\/+(?:(?:users|home)\/[^/]+|root)(?:\/|$)/i.test(path);
+    const isHostedCheckout = /^\/+(?:home|Users)\/runner\/work\/([^/]+)\/\1(?:\/|$)/.test(path)
+      && !path.split('/').includes('..');
+    if (isHomePath && !isHostedCheckout) {
+      throw new Error('npm registry version metadata contains a local home path');
+    }
+  }
+}
+
 export async function checkPublicArchive(version, expectedIntegrity, request = fetch) {
   const response = await request(canonicalTarballUrl(version), {
     cache: 'no-store',
@@ -120,6 +142,7 @@ async function verify(tarball) {
     const registry = await readRegistry();
     if (registry.name !== NAME) throw new Error('npm registry returned a different package');
     const released = registry.versions?.[pkg.version];
+    if (released) assertNoLocalHomePaths(released);
     if (released?.dist?.integrity && released.dist.integrity !== integrity) {
       throw new Error('npm registry tarball integrity differs from the tested artifact');
     }

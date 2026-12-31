@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
-import { checkPublicArchive, readRegistry, releaseDecision } from './npm-release.mjs';
+import { assertNoLocalHomePaths, checkPublicArchive, readRegistry, releaseDecision } from './npm-release.mjs';
 
 const name = '@ihyeon/return-review-console';
 const repository = 'git+https://github.com/hyeonse-swing/return-review-console.git';
@@ -48,4 +48,20 @@ test('public archive requires canonical URL, HTTP 200, and the exact tested byte
 test('public tarball HTTP 404 stays pending; other failures stop verification', async () => {
   assert.equal(await checkPublicArchive('0.1.2', 'sha512-test', async () => ({ status: 404 })), false);
   await assert.rejects(checkPublicArchive('0.1.2', 'sha512-test', async () => ({ status: 503 })), /HTTP 503/);
+});
+
+test('registry privacy check accepts hosted paths and rejects private paths without echoing them', () => {
+  assert.doesNotThrow(() => assertNoLocalHomePaths({
+    _resolved: ['', 'home', 'runner', 'work', 'demo', 'demo', 'output', 'release.tgz'].join('/'),
+    dist: { tarball: 'https://registry.npmjs.org/example/-/example-0.1.0.tgz' },
+  }));
+  for (const [field, value] of [
+    ['_resolved', ['', 'Users', 'fixture', 'Documents', 'release.tgz'].join('/')],
+    ['_where', ['C:', 'Users', 'fixture', 'Desktop', 'release'].join('\\')],
+    ['_resolved', 'file:///home%2Ffixture%2Fproject%2Frelease.tgz'],
+  ]) {
+    assert.throws(() => assertNoLocalHomePaths({ [field]: value }), {
+      message: 'npm registry version metadata contains a local home path',
+    });
+  }
 });
